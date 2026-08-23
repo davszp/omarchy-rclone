@@ -18,13 +18,20 @@ import "Model.js" as Model
 // A caller that cannot distinguish "did it" from "refused" will assume success:
 // clearRecents() once returned "ok" unconditionally and hid a no-op for a
 // whole debugging session.
-IpcHandler {
+QtObject {
   id: ipc
 
   // The panel this drives, and the service behind it. Passed in rather than
   // reached for, so this file has no opinion about where it is instantiated.
+  property string target: ""
   property QtObject panel: null
   property QtObject service: null
+
+  // Only functions and IPC-safe values belong directly on IpcHandler.
+  // Keeping the QObject references on this wrapper prevents Quickshell from
+  // trying (and failing) to export them across the IPC boundary.
+  property IpcHandler handler: IpcHandler {
+    target: ipc.target
 
   // ---- Panel visibility ------------------------------------------------------
   function open(): void { ipc.panel.open() }
@@ -143,5 +150,6 @@ IpcHandler {
     return ipc.panel.focusedActionName() + (ipc.service.busy ? " (busy)" : "")
       + " rc=" + (ipc.service.rcRunning ? "up" : "down")
       + " suppressed=" + JSON.stringify(ipc.service.suppressedPaths())
+  }
   }
 }
