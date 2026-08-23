@@ -127,6 +127,10 @@ eq "$(mountpoint -q "$WORK/mnt" && echo mounted || echo no)" "mounted" "the remo
 eq "$(cat "$WORK/mnt/file.txt" 2>/dev/null)" "hello" "the mount serves its files"
 eq "$(vfses)" "disk:$WORK/data" "the daemon holds one filesystem for it"
 
+echo "  -- mounting the same path again is idempotent"
+"$PLUGIN_DIR/rclone-rc" mount "disk:$WORK/data" "$WORK/mnt" >/dev/null 2>&1
+eq "$(vfses)" "disk:$WORK/data" "a second plugin instance does not create a duplicate mount"
+
 echo "  -- delete it"
 out="$("$PLUGIN_DIR/rclone-rc" remove-remote disk 2>&1)"
 eq "$(echo "$out" | tail -1)" '{"ok":true,"removed":"disk"}' "remove-remote reports success"

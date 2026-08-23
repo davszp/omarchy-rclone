@@ -114,6 +114,14 @@ wait_for_daemon() {
   return 1
 }
 
+mount_exists() {
+  local target="$1"
+  TARGET="$target" rc mount/listmounts 2>/dev/null | TARGET="$target" python3 -c 'import json, os, sys
+target = os.environ["TARGET"]
+mounts = json.load(sys.stdin).get("mountPoints") or []
+raise SystemExit(0 if any(m.get("MountPoint") == target for m in mounts if isinstance(m, dict)) else 1)'
+}
+
 # How many writes have NOT yet reached the provider for this mount point?
 #
 # With --vfs-cache-mode full a write lands in the local cache first. The forced
@@ -627,6 +635,16 @@ except Exception: pass' \
   mount)
     [ -n "$FS" ] || { echo "mount needs an fs" >&2; exit 1; }
     wait_for_daemon
+    # The shell creates one plugin instance per monitor. At login, two
+    # instances can observe the mount as absent and race the same request.
+    # Serialize the check-and-create sequence across processes, then recheck
+    # under the lock so the loser treats the existing mount as success.
+    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-rclone-mount.lock"
+    flock 9
+    if mount_exists "$MOUNTPOINT"; then
+      remember_fs "$MOUNTPOINT" "$FS"
+      exit 0
+    fi
     mkdir -p "$MOUNTPOINT"
     # Durations are NANOSECONDS and sizes BYTES in the rc API — confirmed via
     # `rclone rc options/get`, which reports CacheMaxAge=3600000000000 for the
