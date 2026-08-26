@@ -46,6 +46,14 @@ QtObject {
   // that timing observable — it is otherwise only visible as a flicker.
   function statusLine(): string { return ipc.service.statusLine }
 
+  // What the in-use meter is showing: live rate, cap, session peak. Exists so
+  // the meter can be verified from a shell while a transfer is running.
+  function bandwidth(): string {
+    var s = ipc.service
+    return Model.bwMeterText(s.liveRate, Model.bwLimitBytes(s.bwLimit))
+      + " · cap " + s.bwLimit + " · peak " + (Model.formatSpeed(s.peakRate) || "0 B/s")
+  }
+
   // Every input to the panel's action buttons, in ONE call. A control that blinks
   // is a binding flipping, and with each IPC round trip costing ~250ms you cannot
   // sample four properties separately fast enough to see which one it was.
