@@ -127,7 +127,7 @@ function statusText(status) {
   if (!status.rcRunning) return status.rcError || "rclone rcd is not running"
   var active = status.transferring.length
   if (active > 0) {
-    var speed = formatSpeed(status.stats.speed)
+    var speed = formatSpeed(liveRate(status))
     return active + (active === 1 ? " transfer" : " transfers") + (speed ? " · " + speed : "")
   }
   // A job that is listing or checking moves no bytes yet, so it would otherwise
@@ -459,6 +459,54 @@ var bwPresets = [
   { label: "10M", rate: "10M" }
 ]
 
+// Bytes/sec rclone is moving RIGHT NOW: the sum of every in-flight file's
+// speed. Not `stats.speed` — that is a lifetime average for the daemon, so
+// after a night of idling it reads a few KB/s while a transfer is flat out.
+function liveRate(status) {
+  var rows = (status && status.transferring) || []
+  var total = 0
+  for (var i = 0; i < rows.length; i++) total += Number(rows[i].speed || 0)
+  return isFinite(total) && total > 0 ? total : 0
+}
+
+// An rclone rate string ("5M", "5Mi", "1.5G", "512k", "off") in bytes/sec, or
+// 0 when there is no cap. rclone reads a bare number as bytes and reports back
+// in BINARY units, so both suffix forms are the same power of 1024 here.
+function bwLimitBytes(rate) {
+  var text = String(rate || "").trim()
+  if (text === "" || text.toLowerCase() === "off") return 0
+  // "10M:1M" is an up:down pair — meter against the larger side.
+  if (text.indexOf(":") >= 0) {
+    var parts = text.split(":")
+    return Math.max(bwLimitBytes(parts[0]), bwLimitBytes(parts[1]))
+  }
+  var m = /^([0-9]*\.?[0-9]+)\s*([kKmMgGtTpP]?)i?[bB]?$/.exec(text)
+  if (!m) return 0
+  var exp = { "": 0, k: 1, m: 2, g: 3, t: 4, p: 5 }[m[2].toLowerCase()]
+  return Number(m[1]) * Math.pow(1024, exp)
+}
+
+// How full the meter is, 0..1. Against the cap when there is one (so a full
+// bar means "you are saturating your own limit"); otherwise against the
+// busiest moment seen this session, so idle reads empty and the peak reads full.
+function bwMeterFraction(rate, limitBytes, peak) {
+  var value = Number(rate || 0)
+  if (!(value > 0)) return 0
+  var scale = Number(limitBytes || 0) > 0 ? Number(limitBytes) : Number(peak || 0)
+  if (!(scale > 0)) return 1
+  return Math.max(0, Math.min(1, value / scale))
+}
+
+// The line under the meter. Always says something, so the row does not jump
+// when a transfer starts.
+function bwMeterText(rate, limitBytes) {
+  var speed = formatSpeed(rate)
+  if (speed === "") return "idle"
+  var limit = Number(limitBytes || 0)
+  if (limit > 0) return speed + " of " + formatBytes(limit) + "/s cap"
+  return speed + " in use"
+}
+
 // Does a bandwidth preset match what rclone currently reports?
 //
 // rclone answers in BINARY units, so a "5M" request reads back as "5Mi". A
@@ -671,6 +719,8 @@ if (typeof module !== "undefined") {
     stepLabel: stepLabel, mountedSubtitle: mountedSubtitle, rowActions: rowActions,
     syncConfirmMessage: syncConfirmMessage, unmountAllMessage: unmountAllMessage,
     removeRemoteMessage: removeRemoteMessage,
-    bwMatches: bwMatches, bwPresets: bwPresets
+    bwMatches: bwMatches, bwPresets: bwPresets,
+    liveRate: liveRate, bwLimitBytes: bwLimitBytes,
+    bwMeterFraction: bwMeterFraction, bwMeterText: bwMeterText
   }
 }

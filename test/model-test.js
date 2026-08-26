@@ -112,8 +112,8 @@ function eq(actual, expected, label) {
   eq(M.statusText({ ...base, installed: true, daemonInstalled: true, rcRunning: true }),
      "Idle", "up with nothing to do")
   eq(M.statusText({ ...base, installed: true, daemonInstalled: true, rcRunning: true,
-                    transferring: [{}, {}], stats: { speed: 1000000 } }),
-     "2 transfers · 1 MB/s", "active transfers with speed")
+                    transferring: [{ speed: 600000 }, { speed: 400000 }], stats: { speed: 12 } }),
+     "2 transfers · 1 MB/s", "active transfers report the LIVE rate, not the lifetime average")
   eq(M.statusText({ ...base, installed: true, daemonInstalled: true, rcRunning: true,
                     transferring: [{}], stats: {} }),
      "1 transfer", "singular, no speed yet")
@@ -241,6 +241,32 @@ function eq(actual, expected, label) {
   eq(M.bwMatches("5Mi", "off"), false, "a live limit is not off")
   eq(M.bwMatches("5Mi", "5M"), true, "binary suffix still matches its preset")
   eq(M.bwMatches("10Mi", "10M"), true, "10M matches")
+}
+
+// ---- bandwidth meter -------------------------------------------------------
+// `stats.speed` is a daemon-lifetime average, so the meter must read the
+// in-flight rows instead. The cap comes back from rclone in binary units.
+{
+  const busy = { transferring: [{ speed: 1000 }, { speed: 2500 }, { speed: null }] }
+  eq(M.liveRate(busy), 3500, "live rate sums in-flight speeds")
+  eq(M.liveRate({ transferring: [] }), 0, "no transfers is zero")
+  eq(M.liveRate({}), 0, "missing rows is zero")
+  eq(M.bwLimitBytes("off"), 0, "off is no cap")
+  eq(M.bwLimitBytes(""), 0, "empty is no cap")
+  eq(M.bwLimitBytes("5Mi"), 5 * 1024 * 1024, "rclone's binary echo parses")
+  eq(M.bwLimitBytes("5M"), 5 * 1024 * 1024, "preset form parses the same")
+  eq(M.bwLimitBytes("512k"), 512 * 1024, "kilo")
+  eq(M.bwLimitBytes("1.5G"), 1.5 * 1024 ** 3, "fractional giga")
+  eq(M.bwLimitBytes("10M:1M"), 10 * 1024 * 1024, "up:down pair meters the larger side")
+  eq(M.bwLimitBytes("nonsense"), 0, "garbage is no cap, not NaN")
+  eq(M.bwMeterFraction(0, 0, 0), 0, "idle is empty")
+  eq(M.bwMeterFraction(2.5 * 1024 * 1024, 5 * 1024 * 1024, 0), 0.5, "half the cap")
+  eq(M.bwMeterFraction(9e9, 5 * 1024 * 1024, 0), 1, "clamped at the cap")
+  eq(M.bwMeterFraction(500, 0, 1000), 0.5, "no cap scales to session peak")
+  eq(M.bwMeterFraction(500, 0, 0), 1, "first sample with no peak yet is full, not NaN")
+  eq(M.bwMeterText(0, 0), "idle", "idle text")
+  eq(M.bwMeterText(2000000, 0), "2 MB/s in use", "uncapped text")
+  eq(M.bwMeterText(2000000, 5 * 1024 * 1024), "2 MB/s of 5.24 MB/s cap", "capped text")
   eq(M.bwMatches("10Mi", "1M"), false, "10M must NOT also light up 1M")
   eq(M.bwMatches("1Mi", "10M"), false, "1M must not light up 10M")
   eq(M.bwMatches("off", "5M"), false, "off matches no rate preset")

@@ -44,6 +44,12 @@ Item {
   property int runningJobs: 0
   property var jobs: []
   property string bwLimit: "off"
+  // Bytes/sec in flight right now, and the busiest sample this session — the
+  // meter's scale when no cap is set. Peak lives here, not in the row, so it
+  // survives the panel closing.
+  readonly property real liveRate: Model.liveRate(root)
+  property real peakRate: 0
+  onLiveRateChanged: if (liveRate > peakRate) peakRate = liveRate
   property var probes: ({})
 
   // ---- Provider config flow ------------------------------------------------
