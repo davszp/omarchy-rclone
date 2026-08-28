@@ -68,7 +68,7 @@ EnvironmentFile=%h/.config/rclone/rcd.env
 # So rclone creates the rc socket 0600 rather than 0755. Belt and braces: the
 # runtime directory above it is already 0700.
 UMask=0077
-ExecStart=/usr/bin/rclone rcd --log-level INFO
+ExecStart=/usr/bin/rclone rcd --log-level NOTICE
 Restart=on-failure
 RestartSec=5
 
