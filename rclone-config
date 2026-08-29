@@ -35,6 +35,10 @@ import json
 import os
 import sys
 
+# Provider setup runs from the shell-watched plugin directory. Import bytecode
+# written beside this helper triggers a plugin reload in the middle of the flow.
+sys.dont_write_bytecode = True
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rcclient  # noqa: E402
 
@@ -57,8 +61,13 @@ FIXTURE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "test", "fixtures", "onedrive-like.json")
 
 
-def fail(message):
-    print(json.dumps({"ok": False, "done": True, "state": "", "error": message}))
+def fail(message, cleanup=False):
+    # Refusals normally happen before this invocation owns a partial remote. The
+    # caller must not "clean up" an already-exists refusal by deleting that
+    # existing remote—the guard exists to preserve it. Post-create bounded-flow
+    # failures opt in because this invocation may have left a partial remote.
+    print(json.dumps({"ok": False, "done": True, "state": "", "error": message,
+                      "cleanup": cleanup}))
     return 0
 
 
@@ -189,6 +198,14 @@ def config_call(method, name, parameters=None, opt=None, backend=None):
     return rcclient.call(method, body, timeout=FLOW_TIMEOUT)
 
 
+def ownership_failure(step):
+    """Mark failures after a create attempt for deletion by ConfigFlow."""
+    if not step.get("ok"):
+        step = dict(step)
+        step["cleanup"] = True
+    return step
+
+
 def run_until_question(payload, error, name):
     """Continue while rclone returns states that carry no question, so the
     caller only ever sees a step a human can answer."""
@@ -234,7 +251,7 @@ def main(argv):
         payload, error = config_call(
             "config/create", name, backend=backend,
             parameters={str(k): str(v) for k, v in parameters.items()})
-        print(json.dumps(run_until_question(payload, error, name)))
+        print(json.dumps(ownership_failure(run_until_question(payload, error, name))))
         return 0
 
     if action == "connect":
@@ -268,7 +285,7 @@ def main(argv):
         step = normalise(payload, error)
         for _ in range(12):
             if not step.get("ok"):
-                print(json.dumps(step))
+                print(json.dumps(ownership_failure(step)))
                 return 0
             if step.get("done"):
                 print(json.dumps({"ok": True, "done": True, "state": ""}))
@@ -278,7 +295,7 @@ def main(argv):
                 opt={"continue": True, "state": step.get("state") or "",
                      "result": step.get("default") or ""})
             step = normalise(payload, error)
-        return fail("setup did not finish after 12 steps")
+        return fail("setup did not finish after 12 steps", cleanup=True)
 
     if action == "resume":
         # Reconfigure an EXISTING remote without recreating it: rclone re-enters
@@ -300,7 +317,7 @@ def main(argv):
         payload, error = config_call("config/update", name,
                                      opt={"continue": True, "state": state,
                                           "result": str(result)})
-        print(json.dumps(run_until_question(payload, error, name)))
+        print(json.dumps(ownership_failure(run_until_question(payload, error, name))))
         return 0
 
     if action == "abort":
@@ -312,7 +329,14 @@ def main(argv):
         rcclient.call("config/oauthstop", {})
         # A flow abandoned midway leaves a partial remote behind; drop it rather
         # than leaving something half-made in the user's config.
-        rcclient.call("config/delete", {"name": name})
+        _, delete_error = rcclient.call("config/delete", {"name": name})
+        # A failed start may have left nothing to delete, which is already the
+        # desired state. Every other failure means cleanup did not happen and
+        # must reach ConfigFlow's failure path instead of being reported as ok.
+        if delete_error and not any(marker in delete_error.lower() for marker in
+                                    ("not found", "didn't find", "couldn't find")):
+            sys.stderr.write(delete_error + "\n")
+            return 1
         print(json.dumps({"ok": True, "done": True, "state": ""}))
         return 0
 

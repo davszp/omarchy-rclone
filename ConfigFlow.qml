@@ -125,9 +125,11 @@ Item {
       var refused = name
       _clear()
       reported(String(parsed.error || "Setup failed"), true)
-      // Same cleanup as the failure path: a refused start can still have written
-      // a partial remote before rclone objected.
-      if (refused !== "") {
+      // A refusal normally happens before this flow owns anything. In
+      // particular, cleaning an already-exists refusal would delete the real
+      // remote the guard just protected. Only clean when the helper explicitly
+      // says this invocation created a partial remote.
+      if (parsed.cleanup === true && refused !== "") {
         cleanupRunner.start([flow.pluginDir + "rclone-config", "abort", refused])
       }
       refreshNeeded()

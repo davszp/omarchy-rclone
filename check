@@ -26,6 +26,7 @@ step() {
 echo
 step "model tests (js)" node test/model-test.js
 step "status tests (py)" python3 test/status-test.py
+step "config tests (py)" python3 test/config-test.py
 # NOT `python3 -m py_compile`: it writes __pycache__ into this directory, the
 # shell watches this directory for plugin changes, and each write (plus the
 # cleanup afterwards) fires a reload. Running the tests would then knock the
@@ -37,6 +38,9 @@ step "status.py syntax" python3 -c "import ast,sys; ast.parse(open('status.py').
 # the path a developer is least likely to exercise by hand.
 step "rclone-config syntax" python3 -c "import ast; ast.parse(open('rclone-config').read())"
 step "rcclient.py syntax" python3 -c "import ast; ast.parse(open('rcclient.py').read())"
+# These helpers run from a directory watched by the shell. Import bytecode there
+# reloads the plugin and drops its IPC target mid-command.
+step "no watched bytecode" bash ./test/no-bytecode-test.sh
 step "rclone-rc syntax" bash -n rclone-rc
 step "setup-daemon.sh syntax" bash -n setup-daemon.sh
 step "check syntax" bash -n check

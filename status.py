@@ -25,6 +25,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+# This directory is watched by omarchy-shell. Writing rcclient.pyc here is a
+# plugin change as far as the watcher is concerned, so a routine status poll can
+# reload the plugin and make its IPC target disappear mid-command.
+sys.dont_write_bytecode = True
+
 # Same directory, but this may be run from anywhere (the widget passes an
 # absolute path, the tests import it), so do not rely on the cwd.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
