@@ -69,6 +69,7 @@ EnvironmentFile=%h/.config/rclone/rcd.env
 # runtime directory above it is already 0700.
 UMask=0077
 ExecStart=/usr/bin/rclone rcd --log-level INFO
+SuccessExitStatus=143
 Restart=on-failure
 RestartSec=5
 
