@@ -521,6 +521,99 @@ function bwMatches(current, preset) {
   return now.replace(/i$/, "").toUpperCase() === String(preset).toUpperCase()
 }
 
+// ---- Hero: which way the bytes are going -----------------------------------
+
+// Whether an rclone fs string names a remote ("gdrive:docs", "box{ab12}:")
+// rather than a local path ("/home/u/x", "~/x", "."). rclone's own rule: a
+// remote is anything with a colon before the first slash. Empty is unknown,
+// which is NOT local — a transfer that reports no fs at all must not be read
+// as a download.
+function isRemoteFs(fs) {
+  var text = String(fs || "")
+  if (text === "") return false
+  var first = text.charAt(0)
+  if (first === "/" || first === "~" || first === ".") return false
+  var colon = text.indexOf(":")
+  if (colon <= 0) return false
+  var slash = text.indexOf("/")
+  return slash < 0 || colon < slash
+}
+
+// "up", "down", "both" or "" — where the in-flight bytes are heading, read
+// off each transfer's srcFs/dstFs. Local→remote is up, remote→local down, and
+// remote→remote counts as both. A row that names neither side (a mount's own
+// write-back reports none) says nothing rather than guessing.
+function flowDirection(transferring) {
+  var rows = Array.isArray(transferring) ? transferring : []
+  var up = false
+  var down = false
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i] || {}
+    if (isRemoteFs(row.dstFs)) up = true
+    if (isRemoteFs(row.srcFs)) down = true
+  }
+  if (up && down) return "both"
+  if (up) return "up"
+  if (down) return "down"
+  return ""
+}
+
+// ---- Quota rings -------------------------------------------------------------
+
+// How full a remote is, 0..1, or -1 when the probe never said. -1 rather than
+// 0 so an unknown quota draws no ring at all: an empty-looking ring on a
+// remote whose usage is simply unknown reads as "empty", which is a claim.
+function quotaFraction(probe) {
+  if (!probe || probe.online === false || probe.quotaKnown !== true) return -1
+  var total = Number(probe.totalBytes || 0)
+  if (!isFinite(total) || total <= 0) return -1
+  var used = Number(probe.usedBytes || 0)
+  if (!isFinite(used) || used < 0) used = 0
+  return Math.max(0, Math.min(1, used / total))
+}
+
+// "ok" | "warn" | "full" | "" — the ring's colour band. Amber from 80% and
+// red from 95%: most providers start nagging around 80 and refuse writes at
+// 100, so the ring turns before the provider does, and a mount that is about
+// to start failing writes is red before the first "no space" error.
+function quotaLevel(fraction) {
+  var value = Number(fraction)
+  if (!isFinite(value) || value < 0) return ""
+  if (value >= 0.95) return "full"
+  if (value >= 0.8) return "warn"
+  return "ok"
+}
+
+// ---- Throughput trace --------------------------------------------------------
+
+// The last `max` samples with `rate` appended — a NEW array, never a mutation,
+// so a QML binding on the list actually sees the change. Zero is a real sample:
+// an idle stretch is a flat line, not a gap.
+function rateHistoryPush(history, rate, max) {
+  var list = Array.isArray(history) ? history.slice() : []
+  var value = Number(rate || 0)
+  list.push(isFinite(value) && value > 0 ? value : 0)
+  var cap = Math.max(1, Math.floor(Number(max)) || 1)
+  while (list.length > cap) list.shift()
+  return list
+}
+
+// What the top of the trace means: the cap when one is set (so a trace that
+// touches the top says "saturating your own limit", the same reading as the
+// meter), else the busiest sample on screen. Never zero, so the division
+// downstream is safe.
+function rateTraceScale(history, limitBytes) {
+  var limit = Number(limitBytes || 0)
+  if (isFinite(limit) && limit > 0) return limit
+  var top = 0
+  var list = Array.isArray(history) ? history : []
+  for (var i = 0; i < list.length; i++) {
+    var value = Number(list[i] || 0)
+    if (isFinite(value) && value > top) top = value
+  }
+  return top > 0 ? top : 1
+}
+
 // One line describing what the SELECTED mode will do, always shown.
 //
 // Previously only the dangerous modes said anything, so the safe default was
@@ -721,6 +814,9 @@ if (typeof module !== "undefined") {
     removeRemoteMessage: removeRemoteMessage,
     bwMatches: bwMatches, bwPresets: bwPresets,
     liveRate: liveRate, bwLimitBytes: bwLimitBytes,
-    bwMeterFraction: bwMeterFraction, bwMeterText: bwMeterText
+    bwMeterFraction: bwMeterFraction, bwMeterText: bwMeterText,
+    isRemoteFs: isRemoteFs, flowDirection: flowDirection,
+    quotaFraction: quotaFraction, quotaLevel: quotaLevel,
+    rateHistoryPush: rateHistoryPush, rateTraceScale: rateTraceScale
   }
 }

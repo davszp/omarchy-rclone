@@ -3,17 +3,57 @@
 Your cloud drives in the bar: what's transferring, what's mounted, how much
 space is left — and adding a new provider without opening a terminal.
 
-Built for my own machine and verified against live Google Drive, Box, OneDrive,
-Dropbox and Zoho accounts on Omarchy 4.0 / rclone 1.75.
+This is a fork of [davidszp/omarchy-rclone](https://github.com/davidszp/omarchy-rclone)
+that gives the panel a pulse. Everything the original does — the daemon setup,
+the mount switches, the transfer forms, the provider wizard, the keyboard model,
+the tests — is kept as it was. What changed is what you see.
 
-<img src="preview.png" alt="The rclone panel mid-transfer: a copy job with progress, four files in flight with per-file speed and ETA, a bandwidth cap, and mounted drives with their storage" width="420">
+<img src="preview.png" alt="The rclone panel, two columns: the sky hero and bandwidth on the left, the remotes with their storage rings on the right" width="720">
+
+## What it does differently
+
+Motion is data here, never decoration. Every moving thing answers a question the
+status line answers in words, so the eye gets it before the text is read.
+
+- **A sky hero.** The cloud pings outward while bytes move and slows to an idle
+  breath while the daemon merely sits there. Packets cross it in the direction
+  the bytes are going — up for an upload, down for a download, both for a
+  remote-to-remote copy — and travel faster the harder the link is pushed. One
+  pip orbits per mounted remote. When the daemon is down the field goes still
+  and the cloud is the struck-out one.
+- **A throughput trace.** The last few dozen polls stay on screen under the
+  title, so a burst that finished a minute ago is still visible and a stalled
+  transfer reads as a line gone flat rather than a number that happens to be
+  zero when you look. Against the cap when one is set, so touching the top means
+  "saturating your own limit".
+- **Storage rings.** Every remote's mark sits in a ring that sweeps with how full
+  it is — the same figure the subtitle gives, put where the eye already is.
+  Accent until 80%, amber to 95%, red after, so a drive about to refuse writes is
+  obvious peripherally. A mounted row breathes; one with writes still queued or a
+  dead sign-in throbs. No ring at all when the probe has not said: an empty ring
+  on a remote whose usage is simply unknown would read as "empty", which is a
+  claim.
+- **Two columns.** Stacked, a handful of remotes plus a transfer or two runs off
+  the bottom of a 1080p screen, and the half you came for is the half below the
+  fold. The live activity now sits on the left and the remotes on the right.
+  `"panelColumns": 1` restores the original stacked panel exactly.
+- **A hairline in the bar.** Under the icon, only while bytes move, as long as
+  the live rate against the cap or the session peak — so the bar answers "how
+  hard" without a click.
+
+All of it switches off in one line — `"sizzle": false` in the widget's
+`shell.json` entry — and none of it runs while the panel is closed.
 
 ## Install
 
 ```bash
-git clone https://github.com/davidszp/omarchy-rclone ~/.config/omarchy/plugins/io.github.davidszp.omarchy-rclone
+git clone https://github.com/nixfred/omarchy-rclone ~/.config/omarchy/plugins/io.github.davidszp.omarchy-rclone
 omarchy restart shell
 ```
+
+The plugin id is unchanged from upstream, so this is a drop-in over an existing
+install: `git -C ~/.config/omarchy/plugins/io.github.davidszp.omarchy-rclone pull`
+from this fork and restart the shell.
 
 Add the widget to your bar, click it, and follow the panel. It sets up the
 rclone daemon on first run and walks you through connecting a drive. If rclone
@@ -55,14 +95,37 @@ Unmounting then will ask before throwing them away.
 
 Up/down between remotes, left/right across a row's actions, Enter to run one.
 Actions are matched by name rather than position, so a row that gains a button
-doesn't shift what Enter does.
+doesn't shift what Enter does. The order is the same at one column and at two —
+activity first, remotes second — so a habit learned at one width survives
+switching.
 
 `r` refreshes, `c` checks each remote is reachable, `a` opens the Drive wizard.
 
 ## Settings
 
-Two, in the bar's plugin settings: how often to poll when idle (30s) and while
-something is transferring (2s).
+Four, in the bar's plugin settings:
+
+| key | default | what it does |
+|---|---|---|
+| `refreshIntervalSec` | 30 | how often to poll when idle |
+| `activeIntervalSec` | 2 | how often to poll while something is transferring |
+| `panelColumns` | 2 | `1` is the original stacked panel, exactly |
+| `sizzle` | true | every animation; off leaves every read-out in place at zero cost |
+
+## Performance notes
+
+Two rules the new visuals follow, learned the hard way on other panels:
+
+1. **`Canvas.requestPaint()` is for data changes, never for animation.** Driving a
+   repaint from a per-frame value — especially inside a list row — re-rasterises
+   every row ~60×/sec on a threaded render target. That flickers, and it costs a
+   third of a core. All motion here is scene-graph animation (`opacity`, `scale`,
+   `x`/`y`, `rotation`), which the compositor interpolates without rasterising
+   anything. The hero's glow, the storage rings and the trace are Canvases that
+   repaint only when their data does.
+2. **Nothing moves while the panel is closed.** Every animation is gated on the
+   panel being open as well as on the sizzle switch, so a bar with this widget in
+   it spends nothing between clicks.
 
 ## Development
 
@@ -79,7 +142,7 @@ no rclone or no running shell, and a skip is not a pass.
 
 One rule worth repeating: **after changing a `.qml` file, restart the shell
 before believing anything.** Saving hot-reloads the plugin and that covers edits
-to existing code, but a newly *added* function does not take effect until
+to existing code, but a newly *added* function or file does not take effect until
 `omarchy restart shell` — with no error to tell you which case you are in
 (NOTES.md, gotcha 11).
 
@@ -94,6 +157,18 @@ argument. `Model.js` is pure logic with no QML imports, which is why it can be u
 tested. Everything else is a panel component. See [NOTES.md](NOTES.md) for how it fits together and the
 traps found on the way.
 
+### Files added by this fork
+
+| File | Role |
+|---|---|
+| `SkyField.qml` | Hero: scene-graph ping rings, direction packets, orbiting mount pips, a static glow Canvas |
+| `RateTrace.qml` | Throughput trace under the title; repaints once per poll, pulses its head while live |
+| `QuotaHalo.qml` | Per-remote storage ring + breathing glow around the existing `ProviderIcon` |
+
+Plus, in `Model.js`, the pure helpers behind them — `flowDirection`,
+`quotaFraction`, `quotaLevel`, `rateHistoryPush`, `rateTraceScale` — each with
+its cases in `test/model-test.js`.
+
 ## Not done yet
 
 - **Most of rclone's 69 backends** — thirteen are in the grid; the rest go
@@ -102,6 +177,8 @@ traps found on the way.
   different form than "pick a provider and sign in".
 - **Notifications** — a mount that fails at login is only visible if you look.
 
-## License
+## Credits
 
-MIT — see [LICENSE](LICENSE).
+Built on [davidszp/omarchy-rclone](https://github.com/davidszp/omarchy-rclone),
+which is where the daemon, the mount and transfer machinery, the provider flows
+and the test harness all come from. MIT licensed, see [LICENSE](LICENSE).

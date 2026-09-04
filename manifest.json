@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.davidszp.omarchy-rclone",
   "name": "rclone",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "david",
   "license": "MIT",
-  "description": "rclone activity, remote status, and setup shortcuts in the Omarchy bar.",
+  "description": "rclone activity, remote status and setup in the Omarchy bar — with a cloud that pings while bytes move, a throughput trace, a storage ring on every remote and a two-column panel that fits the screen.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,13 +14,15 @@
   },
   "barWidget": {
     "displayName": "rclone",
-    "description": "Live transfer activity, configured remotes, mounts, and a shortcut into rclone config.",
+    "description": "Live transfer activity with a throughput trace, configured remotes with their storage rings, mounts, and a shortcut into rclone config.",
     "category": "Files",
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
       "refreshIntervalSec": 30,
-      "activeIntervalSec": 2
+      "activeIntervalSec": 2,
+      "panelColumns": 2,
+      "sizzle": true
     },
     "schema": [
       {
@@ -40,6 +42,23 @@
         "max": 60,
         "step": 1,
         "defaultValue": 2
+      },
+      {
+        "key": "panelColumns",
+        "type": "integer",
+        "label": "Panel columns",
+        "min": 1,
+        "max": 2,
+        "step": 1,
+        "defaultValue": 2,
+        "description": "Two puts your remotes beside the live activity, so a handful of drives plus a transfer or two fits a 1080p screen without scrolling. One is the original stacked panel, exactly — the same order, the same width."
+      },
+      {
+        "key": "sizzle",
+        "type": "boolean",
+        "label": "Motion",
+        "defaultValue": true,
+        "description": "The rings and packets around the hero cloud, the pip per mounted remote, the breathing glow on mounted rows, the pulse on the throughput trace and the hairline under the bar icon. Every read-out stays; off just spends nothing on animation. It only runs while the panel is open either way."
       }
     ]
   }

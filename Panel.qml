@@ -9,11 +9,53 @@ import "Model.js" as Model
 
 // Bar button plus popup. This file owns layout, keyboard handling and IPC only;
 // state lives in Service.qml and each row is its own component.
+//
+// The panel has a pulse. Motion here is data, never decoration:
+//   · the hero cloud pings while bytes move and breathes while the daemon idles;
+//     packets cross it in the direction the bytes are going, faster the harder
+//     the link is pushed; one pip orbits per mounted remote
+//   · a throughput trace under the title keeps the last few dozen polls on
+//     screen, so a burst that just finished and a transfer that has stalled
+//     both read at a glance
+//   · every remote's mark sits in a storage ring, amber from 80%, red from 95%
+//   · the bar icon carries a hairline that says how hard, without a click
+//
+// All of it is gated on the panel being open, and all of it switches off in
+// one line: "sizzle": false in shell.json.
 Panel {
   id: root
   moduleName: "io.github.davidszp.omarchy-rclone"
   ipcTarget: "io.github.davidszp.omarchy-rclone"
   manageIpc: false
+
+  // ---- Sizzle, and the shape of the panel -----------------------------------
+  // The one switch over every moving part. Off leaves the panel as the plain
+  // read-out — every ring, trace and glyph still drawn, at zero animation cost.
+  readonly property bool sizzle: root.setting("sizzle", true) !== false
+  // Only an open panel spends frames. A closed one costs nothing however many
+  // remotes it has.
+  readonly property bool animating: root.sizzle && root.opened
+
+  // One column is the original panel, stacked the way it has always been.
+  // Two puts the remotes beside the live activity, which is the point: stacked,
+  // a handful of remotes plus a transfer or two runs past the bottom of a
+  // 1080p screen, and the half you came for is the half below the fold.
+  readonly property int panelColumns: Math.max(1, Math.min(2, Number(root.setting("panelColumns", 2)) || 2))
+  readonly property int columnGap: Style.space(16)
+  // At one column the width is exactly what it was; two columns are each a
+  // little narrower, since the rows no longer share the width with a form.
+  readonly property int columnWidth: panelColumns === 1 ? Style.space(440) : Style.space(400)
+
+  // The setup forms replace the whole view and were laid out for one column,
+  // so the popup narrows to that width while one of them is open. That is a
+  // mode change, not a jitter — the panel already changes shape entirely.
+  readonly property bool formView: setupOpen || rclone.flowActive || formBackend !== null
+
+  // How hard the link is being pushed, 0..1: against the cap when one is set,
+  // else against the busiest moment this session. Drives the hero's tempo and
+  // the bar hairline, on the same scale as the bandwidth row's meter.
+  readonly property real meterFraction: Model.bwMeterFraction(
+    rclone.liveRate, Model.bwLimitBytes(String(rclone.bwLimit)), rclone.peakRate)
 
   // ---- Panel state: the cursor, and which form is open ----------------------
   property string focusSection: "bandwidth"
@@ -65,6 +107,10 @@ Panel {
   // Up/down moves between sections (and between remote rows), left/right moves
   // within the current row, Enter activates. Sections that are not on screen are
   // not in the order, so the cursor can never land somewhere invisible.
+  //
+  // The order is the same at one column and at two. Columns are a layout
+  // choice; the keyboard walks activity first and remotes second either way,
+  // so a habit learned at one width survives switching.
   // ---- Keyboard cursor ------------------------------------------------------
   // Everything below is state plus arithmetic, which is why panel-test can drive
   // it over IPC — nav/activate/cursor exercise exactly these functions.
@@ -478,6 +524,22 @@ Panel {
           active: rclone.active
           opacity: rclone.rcRunning ? 1.0 : 0.6
         }
+
+        // ---- Bar sizzle: a hairline under the glyph while bytes move. Its
+        //      length is the live rate against the cap or the session peak —
+        //      the panel's own meter scale — so the bar answers "how hard"
+        //      without a click. Gone the moment the transfer is, and off with
+        //      the rest of the motion.
+        Rectangle {
+          visible: root.sizzle && rclone.active
+          anchors.bottom: parent.bottom
+          anchors.horizontalCenter: parent.horizontalCenter
+          height: Math.max(1, Math.round(Style.space(2)))
+          radius: height / 2
+          width: Math.round(parent.width * Math.max(0.2, root.meterFraction))
+          color: Color.accent
+          Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutQuad } }
+        }
       }
     }
     onPressed: function(buttonCode) {
@@ -493,12 +555,16 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(440))
+    contentWidth: panel.fittedContentWidth(root.formView
+      ? Style.space(440)
+      : root.columnWidth * root.panelColumns + root.columnGap * (root.panelColumns - 1))
+    // Two columns are allowed to be taller: the whole point of them is that
+    // the panel fits without a scrollbar.
     contentHeight: panel.fittedContentHeight(
       rclone.flowActive ? providerFlow.implicitHeight
         : (root.formBackend !== null ? backendForm.implicitHeight
-          : (root.setupOpen ? setupWizard.implicitHeight : column.implicitHeight)),
-      Style.space(620))
+          : (root.setupOpen ? setupWizard.implicitHeight : content.implicitHeight)),
+      root.panelColumns === 1 ? Style.space(620) : Style.space(760))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -546,7 +612,7 @@ Panel {
         contentWidth: width
         contentHeight: rclone.flowActive ? providerFlow.implicitHeight
           : (root.formBackend !== null ? backendForm.implicitHeight
-            : (root.setupOpen ? setupWizard.implicitHeight : column.implicitHeight))
+            : (root.setupOpen ? setupWizard.implicitHeight : content.implicitHeight))
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
@@ -605,406 +671,490 @@ Panel {
           onDone: root.closeForms()
         }
 
-        Column {
-          id: column
+        // The main view. Two columns side by side, or the same two stacked —
+        // the left one is "now" (the hero, the bandwidth, whatever is moving),
+        // the right one is "what you have" (the remotes) and "what happened"
+        // (the recent list). Stacked, that is exactly the original order.
+        Grid {
+          id: content
           width: panelFlick.width - root.scrollGutter
-          visible: !root.setupOpen && !rclone.flowActive && root.formBackend === null
-          spacing: Style.space(12)
+          visible: !root.formView
+          columns: root.panelColumns
+          columnSpacing: root.columnGap
+          rowSpacing: Style.space(12)
 
-          Item {
-            width: parent.width
-            implicitHeight: hero.implicitHeight
+          // Shared out of the width the panel actually gave us, rather than the
+          // width we asked for: the card keeps padding of its own, so a column
+          // sized to the request overhangs the edge and gets clipped.
+          readonly property real cellWidth:
+            Math.floor((width - columnSpacing * (columns - 1)) / columns)
 
-            PanelHero {
-              id: hero
+          // ================================================================
+          // Left: now.
+          // ================================================================
+          Column {
+            id: column
+            width: content.cellWidth
+            spacing: Style.space(12)
+
+            Item {
               width: parent.width
-              title: "rclone"
-              meta: rclone.statusText
-              foreground: theme.foreground
-              fontFamily: theme.fontFamily
-              iconOpacity: rclone.rcRunning ? 1.0 : 0.5
-              iconComponent: Component {
-                RcloneIcon {
-                  iconSize: Style.font.display
-                  color: rclone.rcRunning ? theme.foreground : theme.dim
-                  active: rclone.active
+              implicitHeight: Math.max(sky.implicitHeight, heroLabels.implicitHeight)
+
+              // The hero. Rings while bytes move, a breath while the daemon
+              // idles, packets in the direction of travel, a pip per mount.
+              SkyField {
+                id: sky
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: implicitWidth
+                height: implicitHeight
+                running: rclone.rcRunning
+                active: rclone.active
+                mountedCount: rclone.mounts.length
+                intensity: root.meterFraction
+                direction: Model.flowDirection(rclone.transferring)
+                animate: root.animating
+                accent: Color.accent
+                foreground: theme.foreground
+                fontFamily: theme.fontFamily
+              }
+
+              Column {
+                id: heroLabels
+                anchors.left: sky.right
+                anchors.leftMargin: Style.space(14)
+                anchors.right: bulkActions.visible ? bulkActions.left : parent.right
+                anchors.rightMargin: bulkActions.visible ? Style.space(12) : 0
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(3)
+
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: "rclone"
+                  color: theme.foreground
+                  font.family: theme.fontFamily
+                  font.pixelSize: Style.font.title
+                  font.bold: true
+                  elide: Text.ElideRight
+                }
+
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: rclone.statusText.toUpperCase()
+                  color: theme.dim
+                  font.family: theme.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  font.letterSpacing: 1.2
+                  elide: Text.ElideRight
+                }
+
+                // The recent past of throughput. Hidden with the daemon down:
+                // a flat line for a process that is not running is not idle,
+                // it is nothing, and the notice below says so in words.
+                RateTrace {
+                  width: parent.width
+                  visible: rclone.rcRunning
+                  samples: rclone.rateHistory
+                  capacity: rclone.rateHistoryLength
+                  fullScale: Model.rateTraceScale(rclone.rateHistory,
+                    Model.bwLimitBytes(String(rclone.bwLimit)))
+                  live: rclone.active
+                  animate: root.animating
+                  accent: Color.accent
+                  foreground: theme.foreground
+                }
+              }
+
+              // Everything-at-once controls, in the corner rather than among the
+              // rows: they act on the whole panel, and a bulk action sitting in a
+              // per-remote list is one misread away from being aimed at one row.
+              //
+              // BOTH are always present, greying out rather than disappearing.
+              // The first cut hid each until it had something to act on, which
+              // meant the pair was almost never both on screen — a control you
+              // cannot find when idle is not a control. Their position is the
+              // thing being learned, so it has to stay put.
+              Row {
+                id: bulkActions
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(4)
+                visible: rclone.rcRunning
+
+                PanelActionButton {
+                  iconText: "󰓛"
+                  // Not "pause" — see Service.stopAllJobs. rclone cannot resume a
+                  // stopped job, so the label must not imply one.
+                  tooltipText: rclone.runningJobs > 0
+                    ? "Stop all transfers" : "Nothing is transferring"
+                  foreground: theme.foreground
+                  fontFamily: theme.fontFamily
+                  enabled: rclone.runningJobs > 0 && !rclone.busy
+                  opacity: enabled ? 1.0 : 0.4
+                  onClicked: rclone.stopAllJobs()
+                }
+
+                PanelActionButton {
+                  // md-eject (U+F01EA). Verified present in the bar font by
+                  // reading its cmap and post tables directly — the previous
+                  // glyph rendered, but as a tray-arrow that read as "download".
+                  // Material Design set, like every other icon in this panel.
+                  iconText: "󰇪"
+                  tooltipText: rclone.mounts.length > 0 ? "Unmount all" : "Nothing is mounted"
+                  foreground: theme.foreground
+                  fontFamily: theme.fontFamily
+                  enabled: rclone.mounts.length > 0 && !rclone.busy
+                  opacity: enabled ? 1.0 : 0.4
+                  onClicked: root.requestUnmountAll()
                 }
               }
             }
 
-            // Everything-at-once controls, in the corner rather than among the
-            // rows: they act on the whole panel, and a bulk action sitting in a
-            // per-remote list is one misread away from being aimed at one row.
-            //
-            // BOTH are always present, greying out rather than disappearing.
-            // The first cut hid each until it had something to act on, which
-            // meant the pair was almost never both on screen — a control you
-            // cannot find when idle is not a control. Their position is the
-            // thing being learned, so it has to stay put.
-            Row {
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(4)
+            DaemonNotice {
+              width: parent.width
+              visible: !rclone.installed || !rclone.rcRunning
+              service: rclone
+              ui: theme
+            }
+
+            // ---- Bandwidth --------------------------------------------------
+            PanelSeparator { visible: rclone.rcRunning; foreground: theme.foreground }
+
+            BandwidthRow {
+              width: parent.width
               visible: rclone.rcRunning
-
-              PanelActionButton {
-                iconText: "󰓛"
-                // Not "pause" — see Service.stopAllJobs. rclone cannot resume a
-                // stopped job, so the label must not imply one.
-                tooltipText: rclone.runningJobs > 0
-                  ? "Stop all transfers" : "Nothing is transferring"
-                foreground: theme.foreground
-                fontFamily: theme.fontFamily
-                enabled: rclone.runningJobs > 0 && !rclone.busy
-                opacity: enabled ? 1.0 : 0.4
-                onClicked: rclone.stopAllJobs()
-              }
-
-              PanelActionButton {
-                // md-eject (U+F01EA). Verified present in the bar font by
-                // reading its cmap and post tables directly — the previous
-                // glyph rendered, but as a tray-arrow that read as "download".
-                // Material Design set, like every other icon in this panel.
-                iconText: "󰇪"
-                tooltipText: rclone.mounts.length > 0 ? "Unmount all" : "Nothing is mounted"
-                foreground: theme.foreground
-                fontFamily: theme.fontFamily
-                enabled: rclone.mounts.length > 0 && !rclone.busy
-                opacity: enabled ? 1.0 : 0.4
-                onClicked: root.requestUnmountAll()
-              }
-            }
-          }
-
-
-          DaemonNotice {
-            width: parent.width
-            visible: !rclone.installed || !rclone.rcRunning
-            service: rclone
-            ui: theme
-          }
-
-          // ---- Bandwidth --------------------------------------------------
-          PanelSeparator { visible: rclone.rcRunning; foreground: theme.foreground }
-
-          BandwidthRow {
-            width: parent.width
-            visible: rclone.rcRunning
-            service: rclone
-            ui: theme
-            focusedIndex: (root.cursorActive && root.focusSection === "bandwidth")
-              ? root.actionIndex : -1
-          }
-
-          // ---- Jobs -------------------------------------------------------
-          // Copy/mirror jobs, each with its OWN progress read from
-          // core/stats?group=… — the daemon-wide counters are cumulative.
-          PanelSeparator { visible: rclone.jobs.length > 0; foreground: theme.foreground }
-
-          Column {
-            visible: rclone.jobs.length > 0
-            width: parent.width
-            spacing: Style.space(8)
-
-            PanelSectionHeader {
-              text: "JOBS"
-              foreground: theme.foreground
-              fontFamily: theme.fontFamily
+              service: rclone
+              ui: theme
+              focusedIndex: (root.cursorActive && root.focusSection === "bandwidth")
+                ? root.actionIndex : -1
             }
 
-            Repeater {
-              model: rclone.jobs
-              JobRow {
-                required property var modelData
-                width: column.width
-                job: modelData
-                service: rclone
-                ui: theme
-                homeDir: rclone.homeDir
-              }
-            }
-          }
-
-          // ---- Activity ---------------------------------------------------
-          PanelSeparator { visible: rclone.transferring.length > 0; foreground: theme.foreground }
-
-          Column {
-            visible: rclone.transferring.length > 0
-            width: parent.width
-            spacing: Style.space(8)
-
-            PanelSectionHeader {
-              text: "TRANSFERRING"
-              foreground: theme.foreground
-              fontFamily: theme.fontFamily
-            }
-
-            Repeater {
-              model: rclone.transferring
-              TransferRow {
-                required property var modelData
-                width: column.width
-                transfer: modelData
-                remote: Model.transferRemote(modelData, rclone.remotes)
-                ui: theme
-              }
-            }
-          }
-
-          // ---- Remotes ----------------------------------------------------
-          PanelSeparator { foreground: theme.foreground }
-
-          Column {
-            width: parent.width
-            spacing: Style.space(8)
-
-            Item {
-              width: parent.width
-              implicitHeight: remotesHeader.implicitHeight
-
-              PanelSectionHeader {
-                id: remotesHeader
-                text: "REMOTES"
-                foreground: theme.foreground
-                fontFamily: theme.fontFamily
-              }
-
-              // THE STATUS AREA. Deliberately here, in the empty middle of a row
-              // that already exists at a FIXED height, rather than as its own row
-              // in the column: a row that appears and disappears pushes the whole
-              // panel down and lets it spring back, which is what every other
-              // Omarchy panel does and what made this one feel unstable.
-              //
-              // Fades rather than blinks, and keeps the last message while fading
-              // out — binding `text` straight to statusLine would blank it the
-              // instant it cleared and there would be nothing left to fade.
-              Text {
-                anchors.left: remotesHeader.right
-                anchors.leftMargin: Style.space(4)
-                anchors.right: probeButton.left
-                anchors.rightMargin: Style.space(2)
-                anchors.verticalCenter: parent.verticalCenter
-                horizontalAlignment: Text.AlignRight
-                text: root.flashText
-                // Errors at full strength, transient notes dim. No colour: see
-                // PanelTheme.
-                color: rclone.lastError !== "" && rclone.actionStatus === ""
-                  ? theme.foreground : theme.dim
-                font.family: theme.fontFamily
-                font.pixelSize: Style.font.caption
-                elide: Text.ElideRight
-                opacity: rclone.statusLine !== "" ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 350; easing.type: Easing.OutQuad } }
-              }
-
-              // Probing is a network round-trip per remote, so it is a button
-              // the user presses, never something a timer does.
-              PanelActionButton {
-                id: probeButton
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                iconText: "󰑐"
-                tooltipText: "Check each remote is reachable"
-                foreground: theme.foreground
-                fontFamily: theme.fontFamily
-                // `probing`, not `busy`: a probe must not be startable twice, but
-                // it has no reason to wait for a mount or a sync to finish.
-                enabled: rclone.rcRunning && rclone.remotes.length > 0 && !rclone.probing
-                onClicked: rclone.probe()
-              }
-            }
-
-            Text {
-              visible: rclone.remotes.length === 0
-              width: parent.width
-              text: "No remotes configured yet."
-              color: theme.dim
-              font.family: theme.fontFamily
-              font.pixelSize: Style.font.body
-              horizontalAlignment: Text.AlignHCenter
-            }
+            // ---- Jobs -------------------------------------------------------
+            // Copy/mirror jobs, each with its OWN progress read from
+            // core/stats?group=… — the daemon-wide counters are cumulative.
+            PanelSeparator { visible: rclone.jobs.length > 0; foreground: theme.foreground }
 
             Column {
-              id: remoteColumn
+              visible: rclone.jobs.length > 0
               width: parent.width
-              spacing: Style.space(6)
+              spacing: Style.space(8)
+
+              PanelSectionHeader {
+                text: "JOBS"
+                foreground: theme.foreground
+                fontFamily: theme.fontFamily
+              }
 
               Repeater {
-                model: rclone.remotes
-                RemoteRow {
+                model: rclone.jobs
+                JobRow {
                   required property var modelData
-                  required property int index
-                  width: remoteColumn.width
-                  remote: modelData
-                  rowIndex: index
+                  width: column.width
+                  job: modelData
                   service: rclone
                   ui: theme
                   homeDir: rclone.homeDir
-                  expanded: root.expandedRemote === String(modelData.name)
-                  onExpandToggled: {
-                    root.expandedRemote =
-                      (root.expandedRemote === String(modelData.name)) ? "" : String(modelData.name)
-                    root.cursorActive = true
-                    root.focusSection = "remotes"
-                    root.remoteIndex = index
-                  }
-                  // Double click opens the folder. The panel closes with it:
-                  // the file manager takes focus, so leaving the popup behind
-                  // would strand it over the window the user just asked for.
-                  onOpenRequested: {
-                    rclone.openMount(rclone.mountForRemote(String(modelData.name)))
-                    root.close()
-                  }
-                  hasCursor: root.cursorActive && root.focusSection === "remotes" && root.remoteIndex === index
-                  focusedAction: (root.cursorActive && root.focusSection === "remotes"
-                                  && root.remoteIndex === index) ? root.focusedActionName() : ""
-                  promptOpen: root.mountPromptFor === String(modelData.name)
-                  onCursorRequested: {
-                    root.cursorActive = true
-                    root.focusSection = "remotes"
-                    root.remoteIndex = index
-                    // Hovering targets the row, not whichever button the
-                    // keyboard last sat on.
-                    root.actionIndex = 0
-                  }
-                  onPromptToggled: root.mountPromptFor =
-                    (root.mountPromptFor === String(modelData.name)) ? "" : String(modelData.name)
-                  onPromptClosed: root.mountPromptFor = ""
-                  onMountRequested: function(fs, mountPoint, atLogin) {
-                    rclone.mountRemote(fs, mountPoint)
-                    if (atLogin) rclone.setAutoMount(fs, mountPoint, true)
-                    root.mountPromptFor = ""
-                  }
-                  syncPromptOpen: root.syncPromptFor === String(modelData.name)
-                  onSyncPromptToggled: root.syncPromptFor =
-                    (root.syncPromptFor === String(modelData.name)) ? "" : String(modelData.name)
-                  onSyncPromptClosed: root.syncPromptFor = ""
-                  movePromptOpen: root.movePromptFor === String(modelData.name)
-                  onMovePromptToggled: root.movePromptFor =
-                    (root.movePromptFor === String(modelData.name)) ? "" : String(modelData.name)
-                  onMovePromptClosed: root.movePromptFor = ""
-                  onMoveRequested: function(fs, oldPath, newPath) {
-                    rclone.remountAt(fs, oldPath, newPath)
-                    root.movePromptFor = ""
-                  }
-                  onSyncRequested: function(mode, srcFs, dstFs, dryRun, resync) {
-                    root.requestSync(mode, srcFs, dstFs, dryRun, resync)
-                    root.syncPromptFor = ""
-                  }
-                  onUnmountRequested: function(mountPoint, pending) {
-                    root.requestUnmount(mountPoint, pending)
-                  }
-                  onRemoveRequested: function(remoteName) {
-                    root.requestRemove(remoteName)
-                  }
                 }
               }
             }
 
-            AddRemoteSection {
+            // ---- Activity ---------------------------------------------------
+            PanelSeparator { visible: rclone.transferring.length > 0; foreground: theme.foreground }
+
+            Column {
+              visible: rclone.transferring.length > 0
               width: parent.width
-              ui: theme
-              installed: rclone.installed
-              expanded: root.addOpen
-              seedFor: root.seedFor
-              cursorActive: root.cursorActive
-              focusSection: root.focusSection
-              actionIndex: root.actionIndex
-              onToggleRequested: {
-                root.addOpen = !root.addOpen
-                // Step straight into the grid rather than making the user press
-                // down into a list that has just appeared.
-                if (root.addOpen) { root.focusSection = "providers"; root.actionIndex = 0 }
-                else root.focusSection = "actions"
+              spacing: Style.space(8)
+
+              PanelSectionHeader {
+                text: "TRANSFERRING"
+                foreground: theme.foreground
+                fontFamily: theme.fontFamily
               }
-              onProviderPicked: function(provider) { root.startProvider(provider) }
-              onSeedPicked: function(provider, value) { root.startSeeded(provider, value) }
-              onOtherProviderRequested: rclone.addRemote()
+
+              Repeater {
+                model: rclone.transferring
+                TransferRow {
+                  required property var modelData
+                  width: column.width
+                  transfer: modelData
+                  remote: Model.transferRemote(modelData, rclone.remotes)
+                  ui: theme
+                }
+              }
             }
           }
 
-          // ---- Recently transferred ---------------------------------------
-          // core/transferred is fetched on every poll regardless, so not
-          // rendering it was paying for data and throwing it away.
-          PanelSeparator { visible: rclone.transferred.length > 0; foreground: theme.foreground }
-
+          // ================================================================
+          // Right: what you have, and what happened.
+          // ================================================================
           Column {
-            visible: rclone.transferred.length > 0
-            width: parent.width
-            spacing: Style.space(4)
+            id: remotesColumn
+            width: content.cellWidth
+            spacing: Style.space(12)
 
-            Item {
+            // ---- Remotes ----------------------------------------------------
+            // A rule between the activity and the remotes when they are
+            // stacked; beside each other the gap is the rule.
+            PanelSeparator { visible: root.panelColumns === 1; foreground: theme.foreground }
+
+            Column {
               width: parent.width
-              implicitHeight: recentHeader.implicitHeight
+              spacing: Style.space(8)
 
-              PanelSectionHeader {
-                id: recentHeader
-                text: "RECENT"
-                foreground: theme.foreground
-                fontFamily: theme.fontFamily
-              }
+              Item {
+                width: parent.width
+                implicitHeight: remotesHeader.implicitHeight
 
-              // Icon only, and it exists solely while there is something to
-              // clear — the whole section is already conditional on that, so it
-              // never sits there greyed out asking to be understood.
-              PanelActionButton {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                iconText: "󰃢"
-                tooltipText: "Clear this list"
-                foreground: theme.foreground
-                fontFamily: theme.fontFamily
-                enabled: rclone.rcRunning && !rclone.busy
-                onClicked: rclone.clearRecents()
-              }
-            }
-
-            Repeater {
-              model: rclone.transferred.slice(0, 8)
-              // With more than one provider configured, a bare filename does
-              // not say where it came from. The glyph is the same one the
-              // REMOTES rows use two sections above, so the vocabulary is
-              // already taught — and it costs one dim character rather than a
-              // line of text.
-              Column {
-                required property var modelData
-                width: column.width
-                spacing: 0
-
-                Text {
-                  width: parent.width
-                  text: Model.baseName(modelData.name)
-                  color: modelData.error ? theme.urgent : theme.foreground
-                  font.family: theme.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                  elide: Text.ElideRight
+                PanelSectionHeader {
+                  id: remotesHeader
+                  text: "REMOTES"
+                  foreground: theme.foreground
+                  fontFamily: theme.fontFamily
                 }
 
+                // THE STATUS AREA. Deliberately here, in the empty middle of a row
+                // that already exists at a FIXED height, rather than as its own row
+                // in the column: a row that appears and disappears pushes the whole
+                // panel down and lets it spring back, which is what every other
+                // Omarchy panel does and what made this one feel unstable.
+                //
+                // Fades rather than blinks, and keeps the last message while fading
+                // out — binding `text` straight to statusLine would blank it the
+                // instant it cleared and there would be nothing left to fade.
                 Text {
-                  width: parent.width
-                  // Names the provider, because with more than one configured a
-                  // filename alone does not say where it came from.
-                  text: Model.transferredSubtitle(
-                    modelData, Model.transferRemote(modelData, rclone.remotes))
-                  color: modelData.error ? theme.urgent : theme.dim
+                  anchors.left: remotesHeader.right
+                  anchors.leftMargin: Style.space(4)
+                  anchors.right: probeButton.left
+                  anchors.rightMargin: Style.space(2)
+                  anchors.verticalCenter: parent.verticalCenter
+                  horizontalAlignment: Text.AlignRight
+                  text: root.flashText
+                  // Errors at full strength, transient notes dim. No colour: see
+                  // PanelTheme.
+                  color: rclone.lastError !== "" && rclone.actionStatus === ""
+                    ? theme.foreground : theme.dim
                   font.family: theme.fontFamily
                   font.pixelSize: Style.font.caption
                   elide: Text.ElideRight
+                  opacity: rclone.statusLine !== "" ? 1.0 : 0.0
+                  Behavior on opacity { NumberAnimation { duration: 350; easing.type: Easing.OutQuad } }
+                }
+
+                // Probing is a network round-trip per remote, so it is a button
+                // the user presses, never something a timer does.
+                PanelActionButton {
+                  id: probeButton
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  iconText: "󰑐"
+                  tooltipText: "Check each remote is reachable"
+                  foreground: theme.foreground
+                  fontFamily: theme.fontFamily
+                  // `probing`, not `busy`: a probe must not be startable twice, but
+                  // it has no reason to wait for a mount or a sync to finish.
+                  enabled: rclone.rcRunning && rclone.remotes.length > 0 && !rclone.probing
+                  onClicked: rclone.probe()
+                }
+              }
+
+              Text {
+                visible: rclone.remotes.length === 0
+                width: parent.width
+                text: "No remotes configured yet."
+                color: theme.dim
+                font.family: theme.fontFamily
+                font.pixelSize: Style.font.body
+                horizontalAlignment: Text.AlignHCenter
+              }
+
+              Column {
+                id: remoteColumn
+                width: parent.width
+                spacing: Style.space(6)
+
+                Repeater {
+                  model: rclone.remotes
+                  RemoteRow {
+                    required property var modelData
+                    required property int index
+                    width: remoteColumn.width
+                    remote: modelData
+                    rowIndex: index
+                    service: rclone
+                    ui: theme
+                    homeDir: rclone.homeDir
+                    animate: root.animating
+                    expanded: root.expandedRemote === String(modelData.name)
+                    onExpandToggled: {
+                      root.expandedRemote =
+                        (root.expandedRemote === String(modelData.name)) ? "" : String(modelData.name)
+                      root.cursorActive = true
+                      root.focusSection = "remotes"
+                      root.remoteIndex = index
+                    }
+                    // Double click opens the folder. The panel closes with it:
+                    // the file manager takes focus, so leaving the popup behind
+                    // would strand it over the window the user just asked for.
+                    onOpenRequested: {
+                      rclone.openMount(rclone.mountForRemote(String(modelData.name)))
+                      root.close()
+                    }
+                    hasCursor: root.cursorActive && root.focusSection === "remotes" && root.remoteIndex === index
+                    focusedAction: (root.cursorActive && root.focusSection === "remotes"
+                                    && root.remoteIndex === index) ? root.focusedActionName() : ""
+                    promptOpen: root.mountPromptFor === String(modelData.name)
+                    onCursorRequested: {
+                      root.cursorActive = true
+                      root.focusSection = "remotes"
+                      root.remoteIndex = index
+                      // Hovering targets the row, not whichever button the
+                      // keyboard last sat on.
+                      root.actionIndex = 0
+                    }
+                    onPromptToggled: root.mountPromptFor =
+                      (root.mountPromptFor === String(modelData.name)) ? "" : String(modelData.name)
+                    onPromptClosed: root.mountPromptFor = ""
+                    onMountRequested: function(fs, mountPoint, atLogin) {
+                      rclone.mountRemote(fs, mountPoint)
+                      if (atLogin) rclone.setAutoMount(fs, mountPoint, true)
+                      root.mountPromptFor = ""
+                    }
+                    syncPromptOpen: root.syncPromptFor === String(modelData.name)
+                    onSyncPromptToggled: root.syncPromptFor =
+                      (root.syncPromptFor === String(modelData.name)) ? "" : String(modelData.name)
+                    onSyncPromptClosed: root.syncPromptFor = ""
+                    movePromptOpen: root.movePromptFor === String(modelData.name)
+                    onMovePromptToggled: root.movePromptFor =
+                      (root.movePromptFor === String(modelData.name)) ? "" : String(modelData.name)
+                    onMovePromptClosed: root.movePromptFor = ""
+                    onMoveRequested: function(fs, oldPath, newPath) {
+                      rclone.remountAt(fs, oldPath, newPath)
+                      root.movePromptFor = ""
+                    }
+                    onSyncRequested: function(mode, srcFs, dstFs, dryRun, resync) {
+                      root.requestSync(mode, srcFs, dstFs, dryRun, resync)
+                      root.syncPromptFor = ""
+                    }
+                    onUnmountRequested: function(mountPoint, pending) {
+                      root.requestUnmount(mountPoint, pending)
+                    }
+                    onRemoveRequested: function(remoteName) {
+                      root.requestRemove(remoteName)
+                    }
+                  }
+                }
+              }
+
+              AddRemoteSection {
+                width: parent.width
+                ui: theme
+                installed: rclone.installed
+                expanded: root.addOpen
+                seedFor: root.seedFor
+                cursorActive: root.cursorActive
+                focusSection: root.focusSection
+                actionIndex: root.actionIndex
+                onToggleRequested: {
+                  root.addOpen = !root.addOpen
+                  // Step straight into the grid rather than making the user press
+                  // down into a list that has just appeared.
+                  if (root.addOpen) { root.focusSection = "providers"; root.actionIndex = 0 }
+                  else root.focusSection = "actions"
+                }
+                onProviderPicked: function(provider) { root.startProvider(provider) }
+                onSeedPicked: function(provider, value) { root.startSeeded(provider, value) }
+                onOtherProviderRequested: rclone.addRemote()
+              }
+            }
+
+            // ---- Recently transferred ---------------------------------------
+            // core/transferred is fetched on every poll regardless, so not
+            // rendering it was paying for data and throwing it away.
+            PanelSeparator { visible: rclone.transferred.length > 0; foreground: theme.foreground }
+
+            Column {
+              visible: rclone.transferred.length > 0
+              width: parent.width
+              spacing: Style.space(4)
+
+              Item {
+                width: parent.width
+                implicitHeight: recentHeader.implicitHeight
+
+                PanelSectionHeader {
+                  id: recentHeader
+                  text: "RECENT"
+                  foreground: theme.foreground
+                  fontFamily: theme.fontFamily
+                }
+
+                // Icon only, and it exists solely while there is something to
+                // clear — the whole section is already conditional on that, so it
+                // never sits there greyed out asking to be understood.
+                PanelActionButton {
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  iconText: "󰃢"
+                  tooltipText: "Clear this list"
+                  foreground: theme.foreground
+                  fontFamily: theme.fontFamily
+                  enabled: rclone.rcRunning && !rclone.busy
+                  onClicked: rclone.clearRecents()
+                }
+              }
+
+              Repeater {
+                model: rclone.transferred.slice(0, 8)
+                // With more than one provider configured, a bare filename does
+                // not say where it came from. The glyph is the same one the
+                // REMOTES rows use two sections above, so the vocabulary is
+                // already taught — and it costs one dim character rather than a
+                // line of text.
+                Column {
+                  required property var modelData
+                  width: remotesColumn.width
+                  spacing: 0
+
+                  Text {
+                    width: parent.width
+                    text: Model.baseName(modelData.name)
+                    color: modelData.error ? theme.urgent : theme.foreground
+                    font.family: theme.fontFamily
+                    font.pixelSize: Style.font.bodySmall
+                    elide: Text.ElideRight
+                  }
+
+                  Text {
+                    width: parent.width
+                    // Names the provider, because with more than one configured a
+                    // filename alone does not say where it came from.
+                    text: Model.transferredSubtitle(
+                      modelData, Model.transferRemote(modelData, rclone.remotes))
+                    color: modelData.error ? theme.urgent : theme.dim
+                    font.family: theme.fontFamily
+                    font.pixelSize: Style.font.caption
+                    elide: Text.ElideRight
+                  }
                 }
               }
             }
-          }
 
-          // Version last: useful when reporting a problem, noise otherwise.
-          Text {
-            visible: rclone.version !== ""
-            width: parent.width
-            text: "rclone " + rclone.version
-            color: theme.dim
-            opacity: 0.7
-            font.family: theme.fontFamily
-            font.pixelSize: Style.font.caption
-            horizontalAlignment: Text.AlignHCenter
+            // Version last: useful when reporting a problem, noise otherwise.
+            Text {
+              visible: rclone.version !== ""
+              width: parent.width
+              text: "rclone " + rclone.version
+              color: theme.dim
+              opacity: 0.7
+              font.family: theme.fontFamily
+              font.pixelSize: Style.font.caption
+              horizontalAlignment: Text.AlignHCenter
+            }
           }
         }
       }
