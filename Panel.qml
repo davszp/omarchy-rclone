@@ -459,7 +459,7 @@ Panel {
 
   // The scripting surface, in its own file — see PanelIpc.qml.
   PanelIpc {
-    target: root.ipcTarget
+    ipcTarget: root.ipcTarget
     panel: root
     service: rclone
   }
