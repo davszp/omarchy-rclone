@@ -44,6 +44,7 @@ step "rclone-config syntax" python3 -c "import ast; ast.parse(open('rclone-confi
 step "rcclient.py syntax" python3 -c "import ast; ast.parse(open('rcclient.py').read())"
 step "rclone-rc syntax" bash -n rclone-rc
 step "setup-daemon.sh syntax" bash -n setup-daemon.sh
+step "daemon unit" bash test/setup-daemon-test.sh
 step "check syntax" bash -n check
 step "manifest" omarchy plugin validate .
 # A wrong Nerd Font codepoint is invisible in source and renders as a box. This
