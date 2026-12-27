@@ -24,6 +24,22 @@ isn't installed it offers to do that too.
 Needs Omarchy 4.x. (Python 3 is already there — `uwsm`, which starts your
 session, depends on it.)
 
+## Uninstall
+
+First use the panel's **Unmount all** button, which warns you if anything has not
+finished uploading. Then:
+
+```bash
+systemctl --user disable --now rclone-rcd.service
+rm ~/.config/systemd/user/rclone-rcd.service
+systemctl --user daemon-reload
+rm -f ~/.config/rclone/rcd.env ~/.config/rclone/omarchy-*
+omarchy plugin remove io.github.davidszp.omarchy-rclone
+```
+
+Your remotes stay in `~/.config/rclone/rclone.conf` and keep working with rclone
+itself. Your files in the cloud are not touched.
+
 ## What it does
 
 - **Mount a drive** with a switch, and have it come back after a reboot.

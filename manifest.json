@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.davidszp.omarchy-rclone",
   "name": "rclone",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "david",
   "license": "MIT",
   "description": "rclone activity, remote status, and setup shortcuts in the Omarchy bar.",
