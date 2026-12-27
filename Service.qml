@@ -500,7 +500,7 @@ Item {
   // restarts (crash, Restart=on-failure, an rclone upgrade) every mount is
   // silently gone. A one-shot systemd unit would never notice; this does, and
   // costs nothing when there is nothing to do.
-  // Mount points that have failed to restore, and how often. A pin can hold an
+  // Mount points that have failed to restore: { count, retryAt }. A pin can hold an
   // fs rclone will not accept — that is exactly what a stale
   // "gdrive{YRXYK}:" pin was — and retrying it forever meant every LATER pin
   // in the list never got a turn. One bad entry silently disabled the rest.
@@ -526,7 +526,8 @@ Item {
       if (!spec || !spec.fs || !spec.mountPoint) continue
       if (isMounted(spec.mountPoint)) continue
       if (suppressed.indexOf(expandPath(spec.mountPoint)) >= 0) continue
-      if (Number(_mountFailures[spec.mountPoint] || 0) >= 3) continue
+      var failed = _mountFailures[spec.mountPoint]
+      if (failed && Date.now() < failed.retryAt) continue
       _pendingMount = String(spec.mountPoint)
       mountRemote(String(spec.fs), String(spec.mountPoint))
       return // one at a time; the next refresh picks up the rest
@@ -540,10 +541,8 @@ Item {
     var failures = _mountFailures
     if (ok) delete failures[_pendingMount]
     else {
-      failures[_pendingMount] = Number(failures[_pendingMount] || 0) + 1
-      if (failures[_pendingMount] === 3) {
-        report("Cannot restore " + _pendingMount + " — check its login mount", true)
-      }
+      var count = (failures[_pendingMount] ? failures[_pendingMount].count : 0) + 1
+      failures[_pendingMount] = { count: count, retryAt: Date.now() + Model.mountRetryDelayMs(count) }
     }
     _mountFailures = failures
     _pendingMount = ""

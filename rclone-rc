@@ -129,7 +129,8 @@ wait_for_daemon() {
 # healthy mount owned outside this daemon is left alone.
 detach_stale_mount() { # detach_stale_mount <mountpoint>
   [ "$(findmnt -rn -M "$1" -o FSTYPE 2>/dev/null | tail -1)" = "fuse.rclone" ] || return 0
-  python3 -c 'import errno, os, sys
+  # Bounded: this runs under the mount lock, and a hung mount answers nothing.
+  timeout 5 python3 -c 'import errno, os, sys
 try: os.stat(sys.argv[1])
 except OSError as e: sys.exit(e.errno != errno.ENOTCONN)
 sys.exit(1)' "$1" || return 0
@@ -490,7 +491,7 @@ case "$ACTION" in
 
     # A pin can outlive its mount, so clear any that name this remote even when
     # nothing was mounted — otherwise reconcile would try to restore a remote
-    # that no longer exists, three times, and then give up silently.
+    # that no longer exists, for ever.
     state_edit unpin-remote "$AUTO_FILE" "" "" "$FS" >/dev/null || true
 
     rclone config delete "$FS"

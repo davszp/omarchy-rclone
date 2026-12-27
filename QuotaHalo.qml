@@ -96,6 +96,9 @@ Item {
     }
   }
 
+  // Parked when still, rather than wherever the breath happened to stop.
+  onAnimateChanged: if (!animate) glow.opacity = 0.6
+
   // ---- Ring -----------------------------------------------------------------
   Canvas {
     id: ring

@@ -675,10 +675,6 @@ def main():
         print(json.dumps(payload))
         return
 
-    code, stdout, _ = run([binary, "version"], TIMEOUT_FAST)
-    if code == 0 and stdout:
-        payload["version"] = stdout.splitlines()[0].replace("rclone ", "").strip()
-
     client = Rclone(binary, read_env_file(ENV_FILE) if ENV_FILE.exists() else {})
     payload["rcUrl"] = client.url
     payload["remotes"], payload["configResidue"] = client.config_dump()
@@ -686,10 +682,16 @@ def main():
     stats = client.rc("core/stats")
     if stats is None:
         payload["rcError"] = client.error or "rclone rcd is not reachable"
+        code, stdout, _ = run([binary, "version"], TIMEOUT_FAST)
+        if code == 0 and stdout:
+            payload["version"] = stdout.splitlines()[0].replace("rclone ", "").strip()
         print(json.dumps(payload))
         return
 
     payload["rcRunning"] = True
+    # Asked of the daemon: starting the binary just for this was a quarter of the
+    # cost of every poll.
+    payload["version"] = str((client.rc("core/version") or {}).get("version", ""))
     payload["stats"] = {
         "bytes": int(stats.get("bytes") or 0),
         "totalBytes": int(stats.get("totalBytes") or 0),

@@ -74,6 +74,14 @@ function eq(actual, expected, label) {
   eq(M.remoteNameFromFs(null), "", "null does not explode")
 }
 
+// ---- mountRetryDelayMs ------------------------------------------------------
+{
+  eq(M.mountRetryDelayMs(0), 0, "a mount that has not failed waits for nothing")
+  eq(M.mountRetryDelayMs(1), 5000, "the first retry comes soon")
+  eq(M.mountRetryDelayMs(4) > M.mountRetryDelayMs(3), true, "retries spread out")
+  eq(M.mountRetryDelayMs(500), 300000, "and never stop: at worst every five minutes")
+}
+
 // ---- formatEta -------------------------------------------------------------
 // rclone sends null for "unknown"; Number(null) is 0, which would render as an
 // instantly-finishing transfer.

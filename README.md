@@ -139,7 +139,8 @@ traps found on the way.
 
 The cloud header, speed graph, bandwidth meter, storage rings and two-column layout
 are by [nixfred](https://github.com/nixfred), as is the recovery of a drive whose
-daemon died.
+daemon died. [fliptbit](https://github.com/fliptbit) found and fixed the panel's log
+warnings.
 
 ## License
 

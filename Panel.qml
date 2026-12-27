@@ -603,7 +603,6 @@ Panel {
         if (root.confirmAction !== null) { root.resolveConfirm(false); return }
         // Escape unwinds one layer at a time, innermost first.
         if (rclone.flowActive) rclone.abortFlow()
-        else if (root.settingsOpen) root.settingsOpen = false
         else if (root.formBackend !== null) {
           root.formBackend = null
           rclone.clearBackendSchema()
@@ -613,6 +612,7 @@ Panel {
         else if (root.syncPromptFor !== "") root.syncPromptFor = ""
         else if (root.mountPromptFor !== "") root.mountPromptFor = ""
         else if (root.setupOpen) { root.setupOpen = false; panelFlick.contentY = 0 }
+        else if (root.settingsOpen) root.settingsOpen = false
         else root.close()
       }
       onTabRequested: function(direction) { if (!root.formOpen) root.switchPanel(direction) }

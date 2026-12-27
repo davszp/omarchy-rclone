@@ -116,6 +116,7 @@ Item {
 
     Rectangle {
       anchors.centerIn: parent
+      visible: root.animate
       width: parent.width * 2.8
       height: width
       radius: width / 2

@@ -117,7 +117,9 @@ Item {
       id: ping
       required property int index
 
-      visible: root.running
+      // Hidden, not just stopped, when still: a stopped ring stays drawn at
+      // whatever size and strength it had reached.
+      visible: root.moving
       width: root.maxR * 2 * 0.72
       height: width
       radius: width / 2

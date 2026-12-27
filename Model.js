@@ -413,6 +413,18 @@ function remoteNameFromFs(fs) {
   return value.substring(0, cut)
 }
 
+// How long to leave a login mount alone after it failed `failures` times in a row.
+//
+// It used to be three tries and then never again. Those three were over in
+// seconds, so a machine whose Wi-Fi came up late lost its drives until someone
+// mounted them by hand. Backing off instead still keeps a pin that can never work
+// from being hammered, and it always comes back.
+function mountRetryDelayMs(failures) {
+  var steps = [0, 5, 15, 30, 60, 300]
+  var at = Math.max(0, Math.min(steps.length - 1, Math.floor(Number(failures)) || 0))
+  return steps[at] * 1000
+}
+
 // A transfer's provider: whichever end of it is a configured remote. A download
 // has the remote as source, an upload as destination.
 function transferRemote(row, remotes) {
@@ -791,7 +803,7 @@ if (typeof module !== "undefined") {
     baseName: baseName, tildePath: tildePath, isActive: isActive, statusText: statusText,
     remoteSubtitle: remoteSubtitle, monogramFor: monogramFor,
     mountForRemote: mountForRemote, remoteForFs: remoteForFs,
-    remoteNameFromFs: remoteNameFromFs,
+    remoteNameFromFs: remoteNameFromFs, mountRetryDelayMs: mountRetryDelayMs,
     transferRemote: transferRemote,
     syncModeHelp: syncModeHelp, syncModeDestroys: syncModeDestroys, transferSubtitle: transferSubtitle,
     jobTitle: jobTitle, jobSubtitle: jobSubtitle, shortFs: shortFs,

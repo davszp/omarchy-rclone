@@ -264,9 +264,10 @@ Existence checks must read the config FILE, or a user who retries a failed setup
 told the name already exists with nothing to resume. An ENCRYPTED config reads as a
 file with no sections, so that one case does ask the daemon.
 
-The refusal carries `untouched: true`, and `ConfigFlow` must not clean up after it:
-cleanup deletes by name, so it once deleted the very remote it had refused to
-overwrite.
+Cleanup deletes by name, so it once deleted the very remote it had refused to
+overwrite. `ConfigFlow` therefore cleans up only after a failure that carries
+`cleanup: true`, which `rclone-config` sets only once it has tried to create the
+remote itself.
 
 **15. A message must never resize the panel.** The status area is a fixed-height
 slot in the REMOTES header precisely for that reason: as its own row in the column
