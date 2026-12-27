@@ -235,6 +235,10 @@ reloads fine; *adding* one does not take effect at all, even after a logged
 not found.`; a new plain function silently never runs. **Fix is `omarchy restart
 shell`** — do that by default rather than doubting your code.
 
+Wait a few seconds between saving and restarting: a restart inside the plugin's own
+reload window crashes Quickshell
+([quickshell#956](https://github.com/quickshell-mirror/quickshell/issues/956)).
+
 **12. `fusermount3 -u` orphans the daemon's VFS, and an orphan resurrects a
 deleted remote.** `mount/unmount` disposes the VFS; the forced unmount removes
 only the kernel mount and leaves the VFS running for the daemon's lifetime, where
