@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -550,7 +551,7 @@ Panel {
           height: Math.max(1, Math.round(Style.space(2)))
           radius: height / 2
           width: Math.round(parent.width * Math.max(0.2, root.meterFraction))
-          color: Color.accent
+          color: Commons.Color.accent
           Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutQuad } }
         }
       }
@@ -734,7 +735,7 @@ Panel {
                 intensity: root.meterFraction
                 direction: Model.flowDirection(rclone.transferring)
                 animate: root.animating
-                accent: Color.accent
+                accent: Commons.Color.accent
                 foreground: theme.foreground
                 fontFamily: theme.fontFamily
               }
@@ -783,7 +784,7 @@ Panel {
                     Model.bwLimitBytes(String(rclone.bwLimit)))
                   live: rclone.active
                   animate: root.animating
-                  accent: Color.accent
+                  accent: Commons.Color.accent
                   foreground: theme.foreground
                 }
               }

@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // The handful of theme values every row in this plugin needs, bundled so a row
 // takes one `ui:` property instead of four colour properties. Values come from
@@ -8,7 +9,7 @@ import qs.Commons
 QtObject {
   property QtObject bar: null
 
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color dim: Qt.darker(foreground, 1.55)
 
   // DELIBERATELY the same as `foreground`: this plugin does not colour text.

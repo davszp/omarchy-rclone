@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "Model.js" as Model
 
 // A remote's provider mark wrapped in its storage ring.
@@ -29,8 +30,8 @@ Item {
   property string providerType: ""
   property var siblingTypes: []
   property bool animate: true
-  property color accent: Color.accent
-  property color foreground: Color.popups.text
+  property color accent: Commons.Color.accent
+  property color foreground: Commons.Color.popups.text
 
   readonly property real fraction: Model.quotaFraction(probe)
   readonly property string level: Model.quotaLevel(fraction)

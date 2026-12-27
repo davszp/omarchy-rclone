@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Shown when rclone or its daemon is not ready. Never dresses a dead daemon up
@@ -17,7 +18,7 @@ CursorSurface {
   readonly property bool needsDaemon: service && !service.daemonInstalled
   readonly property bool needsRclone: service && !service.installed
 
-  foreground: ui ? ui.foreground : Color.foreground
+  foreground: ui ? ui.foreground : Commons.Color.foreground
   implicitHeight: content.implicitHeight + Style.spacing.rowPaddingX
 
   RowLayout {
@@ -31,7 +32,7 @@ CursorSurface {
 
     Text {
       text: "󰀦"
-      color: ui ? ui.urgent : Color.foreground
+      color: ui ? ui.urgent : Commons.Color.foreground
       font.family: ui ? ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.heading
       Layout.alignment: Qt.AlignVCenter
@@ -46,7 +47,7 @@ CursorSurface {
         Layout.fillWidth: true
         text: root.needsRclone ? "rclone is not installed"
           : (root.needsDaemon ? "rclone daemon is not set up yet" : "rclone rcd is not running")
-        color: ui ? ui.foreground : Color.foreground
+        color: ui ? ui.foreground : Commons.Color.foreground
         font.family: ui ? ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.body
         elide: Text.ElideRight
@@ -60,7 +61,7 @@ CursorSurface {
         text: root.needsRclone ? "Runs omarchy pkg add — asks for your password"
           : (root.needsDaemon ? "Creates a loopback service with its own password"
                               : "No activity can be read without it")
-        color: ui ? ui.dim : Color.foreground
+        color: ui ? ui.dim : Commons.Color.foreground
         font.family: ui ? ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         wrapMode: Text.WordWrap
@@ -74,7 +75,7 @@ CursorSurface {
       iconText: root.needsRclone ? "󰇚" : (root.needsDaemon ? "󰄬" : "󰜉")
       tooltipText: root.needsRclone ? "Install rclone"
         : (root.needsDaemon ? "Set up the rclone daemon" : "Restart rclone-rcd.service")
-      foreground: ui ? ui.foreground : Color.foreground
+      foreground: ui ? ui.foreground : Commons.Color.foreground
       fontFamily: ui ? ui.fontFamily : Style.font.family
       enabled: service && !service.busy
       Layout.alignment: Qt.AlignVCenter

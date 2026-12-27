@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // A tinted rounded container for a block of explanation. `urgent: true` tints
 // it a shade stronger — the plugin does not colour text or panels, so this is a
@@ -18,8 +19,8 @@ Rectangle {
   default property alias content: holder.data
 
   readonly property color tint: urgent
-    ? (ui ? ui.urgent : Color.foreground)
-    : (ui ? ui.foreground : Color.foreground)
+    ? (ui ? ui.urgent : Commons.Color.foreground)
+    : (ui ? ui.foreground : Commons.Color.foreground)
 
   implicitHeight: contentHeight + padding
   radius: Style.space(4)

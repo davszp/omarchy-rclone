@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // The panel's hero: a cloud with the traffic drawn around it.
 //
@@ -28,8 +29,8 @@ Item {
   property real intensity: 0        // 0..1 — live rate against the cap, else the session peak
   property string direction: ""     // "up" | "down" | "both" | "" — see Model.flowDirection
   property bool animate: true       // the sizzle switch AND the panel being open
-  property color accent: Color.accent
-  property color foreground: Color.popups.text
+  property color accent: Commons.Color.accent
+  property color foreground: Commons.Color.popups.text
   property string fontFamily: Style.font.family
 
   implicitWidth: Style.space(64)

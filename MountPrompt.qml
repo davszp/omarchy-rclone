@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // The inline "mount as…" form, opened under the remote row it belongs to.
@@ -51,7 +52,7 @@ Rectangle {
     Text {
       Layout.fillWidth: true
       text: root.moving ? "Move " + root.remoteName + " to" : "Mount " + root.remoteName + " at"
-      color: ui ? ui.foreground : Color.foreground
+      color: ui ? ui.foreground : Commons.Color.foreground
       opacity: 0.6
       font.family: ui ? ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.caption
@@ -62,7 +63,7 @@ Rectangle {
       Layout.fillWidth: true
       text: root.moving ? root.currentPath : "~/" + root.remoteName
       placeholderText: "~/" + root.remoteName
-      foreground: ui ? ui.foreground : Color.foreground
+      foreground: ui ? ui.foreground : Commons.Color.foreground
       onAccepted: root.submit()
     }
 
@@ -73,7 +74,7 @@ Rectangle {
       label: "Mount on login"
       description: "Restored automatically, even if the daemon restarts"
       checked: true
-      foreground: ui ? ui.foreground : Color.foreground
+      foreground: ui ? ui.foreground : Commons.Color.foreground
       fontFamily: ui ? ui.fontFamily : Style.font.family
       onClicked: checked = !checked
     }
@@ -87,7 +88,7 @@ Rectangle {
       label: "Hide Google Docs"
       description: "They report size 0 and cannot be opened through a mount"
       checked: true
-      foreground: ui ? ui.foreground : Color.foreground
+      foreground: ui ? ui.foreground : Commons.Color.foreground
       fontFamily: ui ? ui.fontFamily : Style.font.family
       onClicked: checked = !checked
     }
@@ -100,7 +101,7 @@ Rectangle {
         text: root.moving ? "Move" : "Mount"
         bordered: true
         fontSize: Style.font.caption
-        foreground: ui ? ui.foreground : Color.foreground
+        foreground: ui ? ui.foreground : Commons.Color.foreground
         fontFamily: ui ? ui.fontFamily : Style.font.family
         Layout.fillWidth: true
         enabled: pathField.text.trim() !== "" && pathField.text.trim() !== root.currentPath
@@ -112,7 +113,7 @@ Rectangle {
         text: "Cancel"
         bordered: true
         fontSize: Style.font.caption
-        foreground: ui ? ui.foreground : Color.foreground
+        foreground: ui ? ui.foreground : Commons.Color.foreground
         fontFamily: ui ? ui.fontFamily : Style.font.family
         onClicked: root.cancelled()
       }

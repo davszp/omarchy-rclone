@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // The paste-your-credentials half of the Drive wizard.
@@ -48,7 +49,7 @@ Column {
 
   Note {
     text: "PASTE YOUR CREDENTIALS"
-    color: root.ui ? root.ui.foreground : Color.foreground
+    color: root.ui ? root.ui.foreground : Commons.Color.foreground
     opacity: 0.6
   }
 
@@ -61,7 +62,7 @@ Column {
     text: "⚠ Google shows a client secret only once, when the client is created. "
         + "For an existing client you cannot look it up — add a new secret, or create "
         + "a fresh Desktop client and save the JSON it offers you."
-    color: root.ui ? root.ui.urgent : Color.foreground
+    color: root.ui ? root.ui.urgent : Commons.Color.foreground
   }
 
   Note { text: "Remote name" ; opacity: 0.6 }
@@ -70,14 +71,14 @@ Column {
     width: parent.width
     text: root.suggestedName
     placeholderText: root.suggestedName
-    foreground: root.ui ? root.ui.foreground : Color.foreground
+    foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
   }
 
   Note {
     visible: root.nameCollides
     text: "⚠ " + nameField.text.trim() + " already exists. Creating it again would "
         + "replace it and lose its sign-in. Pick another name."
-    color: root.ui ? root.ui.urgent : Color.foreground
+    color: root.ui ? root.ui.urgent : Commons.Color.foreground
   }
 
   Note { text: "Client ID" ; opacity: 0.6 }
@@ -85,7 +86,7 @@ Column {
     id: idField
     width: parent.width
     placeholderText: "…apps.googleusercontent.com"
-    foreground: root.ui ? root.ui.foreground : Color.foreground
+    foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
   }
 
   Note { text: "Client secret" ; opacity: 0.6 }
@@ -94,7 +95,7 @@ Column {
     width: parent.width
     password: true
     placeholderText: "GOCSPX-…"
-    foreground: root.ui ? root.ui.foreground : Color.foreground
+    foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
     onAccepted: root.submit()
   }
 
@@ -103,7 +104,7 @@ Column {
     text: "Connect Google Drive"
     iconText: "󰌷"
     bordered: true
-    foreground: root.ui ? root.ui.foreground : Color.foreground
+    foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
     fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
     // Ui/Button never reads `enabled` itself — Qt's item tree still blocks the
     // click, but nothing dims, so a disabled button would look simply broken.
@@ -126,7 +127,7 @@ Column {
 
   component Note: Text {
     width: root.width
-    color: root.ui ? root.ui.dim : Color.foreground
+    color: root.ui ? root.ui.dim : Commons.Color.foreground
     font.family: root.ui ? root.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
     wrapMode: Text.WordWrap

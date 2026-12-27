@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -32,7 +33,7 @@ Column {
     Text {
       Layout.fillWidth: true
       text: Model.jobTitle(root.job || {}, root.homeDir)
-      color: root.ui ? root.ui.foreground : Color.foreground
+      color: root.ui ? root.ui.foreground : Commons.Color.foreground
       font.family: root.ui ? root.ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.bodySmall
       elide: Text.ElideMiddle
@@ -44,7 +45,7 @@ Column {
       // Normal weight: stopping a job you started is routine, not destructive —
       // nothing is deleted and it can be restarted. Urgent colouring is
       // reserved for things that lose data.
-      foreground: root.ui ? root.ui.foreground : Color.foreground
+      foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
       fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
       enabled: root.service && !root.service.busy
       Layout.alignment: Qt.AlignVCenter
@@ -64,7 +65,7 @@ Column {
       width: parent.width * root.fraction
       height: parent.height
       radius: parent.radius
-      color: root.ui ? root.ui.foreground : Color.foreground
+      color: root.ui ? root.ui.foreground : Commons.Color.foreground
 
       Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
     }
@@ -74,8 +75,8 @@ Column {
     width: parent.width
     text: Model.jobSubtitle(root.job || {})
     color: (root.job && root.job.errors > 0)
-      ? (root.ui ? root.ui.urgent : Color.foreground)
-      : (root.ui ? root.ui.dim : Color.foreground)
+      ? (root.ui ? root.ui.urgent : Commons.Color.foreground)
+      : (root.ui ? root.ui.dim : Commons.Color.foreground)
     font.family: root.ui ? root.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
     elide: Text.ElideRight

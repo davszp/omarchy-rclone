@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -42,7 +43,7 @@ Column {
       Text {
         Layout.fillWidth: true
         text: "Bandwidth"
-        color: root.ui ? root.ui.foreground : Color.foreground
+        color: root.ui ? root.ui.foreground : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.bodySmall
         elide: Text.ElideRight
@@ -51,7 +52,7 @@ Column {
       Text {
         Layout.fillWidth: true
         text: root.limited ? "all transfers capped at " + root.current : "unlimited"
-        color: root.ui ? root.ui.dim : Color.foreground
+        color: root.ui ? root.ui.dim : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight
@@ -69,7 +70,7 @@ Column {
         fontSize: Style.font.caption
         selected: Model.bwMatches(root.current, modelData.rate)
         opacity: selected ? 1.0 : 0.55
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         Layout.alignment: Qt.AlignVCenter
         onClicked: if (root.service) root.service.setBwLimit(modelData.rate)
@@ -96,7 +97,7 @@ Column {
         width: parent.width * root.meterFraction
         height: parent.height
         radius: parent.radius
-        color: root.ui ? root.ui.foreground : Color.foreground
+        color: root.ui ? root.ui.foreground : Commons.Color.foreground
 
         Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
       }
@@ -105,7 +106,7 @@ Column {
     Text {
       width: parent.width
       text: Model.bwMeterText(root.liveRate, root.limitBytes)
-      color: root.ui ? root.ui.dim : Color.foreground
+      color: root.ui ? root.ui.dim : Commons.Color.foreground
       font.family: root.ui ? root.ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.caption
       elide: Text.ElideRight

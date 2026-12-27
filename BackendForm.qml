@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -108,7 +109,7 @@ Column {
   Text {
     width: parent.width
     text: "Connect " + (root.backendLabel || root.backendType)
-    color: root.ui ? root.ui.foreground : Color.foreground
+    color: root.ui ? root.ui.foreground : Commons.Color.foreground
     font.family: root.ui ? root.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.body
   }
@@ -121,7 +122,7 @@ Column {
     visible: root.fields.length === 0
     text: root.busy ? "Reading " + root.backendType + "'s options…"
                     : "No options found for " + root.backendType
-    color: root.ui ? root.ui.dim : Color.foreground
+    color: root.ui ? root.ui.dim : Commons.Color.foreground
     font.family: root.ui ? root.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
   }
@@ -133,7 +134,7 @@ Column {
 
     Text {
       text: "Name for this remote"
-      color: root.ui ? root.ui.dim : Color.foreground
+      color: root.ui ? root.ui.dim : Commons.Color.foreground
       font.family: root.ui ? root.ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.caption
     }
@@ -143,7 +144,7 @@ Column {
       width: parent.width
       text: root.suggestedName
       placeholderText: root.backendType
-      foreground: root.ui ? root.ui.foreground : Color.foreground
+      foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
     }
 
     Text {
@@ -152,7 +153,7 @@ Column {
       wrapMode: Text.WordWrap
       text: "⚠ " + nameField.text.trim() + " already exists. Creating it again "
           + "would replace it and lose its sign-in. Pick another name."
-      color: root.ui ? root.ui.urgent : Color.foreground
+      color: root.ui ? root.ui.urgent : Commons.Color.foreground
       font.family: root.ui ? root.ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.caption
     }
@@ -169,7 +170,7 @@ Column {
       Text {
         width: parent.width
         text: modelData.name + (modelData.required ? " *" : "")
-        color: root.ui ? root.ui.foreground : Color.foreground
+        color: root.ui ? root.ui.foreground : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
       }
@@ -178,7 +179,7 @@ Column {
         width: parent.width
         visible: String(modelData.help || "") !== ""
         text: modelData.help
-        color: root.ui ? root.ui.dim : Color.foreground
+        color: root.ui ? root.ui.dim : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         wrapMode: Text.WordWrap
@@ -191,7 +192,7 @@ Column {
         visible: modelData.boolean === true
         label: ""
         checked: root.valueFor(modelData) === "true"
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         onClicked: root.setValue(modelData.name, root.valueFor(modelData) === "true" ? "false" : "true")
       }
@@ -233,7 +234,7 @@ Column {
         // by revealing a stored value — so nothing here has to encrypt, only
         // avoid showing it on screen.
         echoMode: modelData.password === true ? TextInput.Password : TextInput.Normal
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         onTextChanged: root.setValue(modelData.name, text)
       }
     }
@@ -246,7 +247,7 @@ Column {
       : "More options (" + (root.fields.length - root.leadFields.length) + ")"
     bordered: true
     fontSize: Style.font.caption
-    foreground: root.ui ? root.ui.foreground : Color.foreground
+    foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
     fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
     onClicked: root.showAll = !root.showAll
   }
@@ -260,7 +261,7 @@ Column {
       text: root.busy ? "Creating…" : "Create"
       bordered: true
       fontSize: Style.font.caption
-      foreground: root.ui ? root.ui.foreground : Color.foreground
+      foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
       fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
       Layout.fillWidth: true
       enabled: root.complete && !root.busy
@@ -272,7 +273,7 @@ Column {
       text: "Cancel"
       bordered: true
       fontSize: Style.font.caption
-      foreground: root.ui ? root.ui.foreground : Color.foreground
+      foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
       fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
       onClicked: root.cancelled()
     }

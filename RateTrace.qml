@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // The recent past of throughput as a filled trace, newest at the right edge.
 //
@@ -20,8 +21,8 @@ Item {
   property real fullScale: 1        // what the top edge means — Model.rateTraceScale
   property bool live: false         // bytes are moving: draw and pulse the head
   property bool animate: true
-  property color accent: Color.accent
-  property color foreground: Color.popups.text
+  property color accent: Commons.Color.accent
+  property color foreground: Commons.Color.popups.text
 
   implicitHeight: Style.space(16)
 

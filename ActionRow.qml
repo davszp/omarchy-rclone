@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // A generic "do this" row: glyph, title, subtitle. Used for the setup entry
@@ -16,7 +17,7 @@ CursorSurface {
 
   signal triggered()
 
-  foreground: ui ? ui.foreground : Color.foreground
+  foreground: ui ? ui.foreground : Commons.Color.foreground
   implicitHeight: content.implicitHeight + Style.spacing.rowPaddingX
   opacity: enabledAction ? 1.0 : 0.5
 
@@ -38,7 +39,7 @@ CursorSurface {
 
     Text {
       text: root.glyph
-      color: root.ui ? root.ui.foreground : Color.foreground
+      color: root.ui ? root.ui.foreground : Commons.Color.foreground
       font.family: root.ui ? root.ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.heading
       Layout.alignment: Qt.AlignVCenter
@@ -52,7 +53,7 @@ CursorSurface {
       Text {
         Layout.fillWidth: true
         text: root.title
-        color: root.ui ? root.ui.foreground : Color.foreground
+        color: root.ui ? root.ui.foreground : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.body
         elide: Text.ElideRight
@@ -61,7 +62,7 @@ CursorSurface {
       Text {
         Layout.fillWidth: true
         text: root.subtitle
-        color: root.ui ? root.ui.dim : Color.foreground
+        color: root.ui ? root.ui.dim : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight

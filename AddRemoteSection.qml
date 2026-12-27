@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -78,7 +79,7 @@ Column {
           fontSize: Style.font.caption
           hasCursor: root.cursorActive && root.focusSection === "providers"
                      && root.actionIndex === index
-          foreground: root.ui ? root.ui.foreground : Color.foreground
+          foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
           fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
           onClicked: root.providerPicked(modelData)
         }
@@ -97,7 +98,7 @@ Column {
       Text {
         width: parent.width
         text: root.seedProvider && root.seedProvider.seed ? root.seedProvider.seed.prompt : ""
-        color: root.ui ? root.ui.dim : Color.foreground
+        color: root.ui ? root.ui.dim : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         wrapMode: Text.WordWrap
@@ -115,7 +116,7 @@ Column {
             text: modelData.label
             bordered: true
             fontSize: Style.font.caption
-            foreground: root.ui ? root.ui.foreground : Color.foreground
+            foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
             fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
             onClicked: root.seedPicked(root.seedProvider, modelData.value)
           }

@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // Glyph-based rather than a drawn Shape (which is what the first-party Dropbox
 // icon does) because rclone is provider-agnostic — there is no single brand
@@ -8,7 +9,7 @@ Item {
   id: root
 
   property real iconSize: Style.font.icon
-  property color color: Color.foreground
+  property color color: Commons.Color.foreground
   // Swaps to a sync glyph while bytes are moving, so the bar shows activity
   // without needing a separate spinner.
   property bool active: false

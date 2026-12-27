@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -33,7 +34,7 @@ Column {
 
     Text {
       text: "󰊶"
-      color: wizard.ui ? wizard.ui.foreground : Color.foreground
+      color: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground
       font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.heading
       Layout.alignment: Qt.AlignVCenter
@@ -46,7 +47,7 @@ Column {
       Text {
         Layout.fillWidth: true
         text: "Connect Google Drive"
-        color: wizard.ui ? wizard.ui.foreground : Color.foreground
+        color: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground
         font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.title
         elide: Text.ElideRight
@@ -55,7 +56,7 @@ Column {
       Text {
         Layout.fillWidth: true
         text: Model.driveSetupSteps.length + " steps, about ten minutes"
-        color: wizard.ui ? wizard.ui.dim : Color.foreground
+        color: wizard.ui ? wizard.ui.dim : Commons.Color.foreground
         font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight
@@ -65,7 +66,7 @@ Column {
     PanelActionButton {
       iconText: "󰅖"
       tooltipText: "Back"
-      foreground: wizard.ui ? wizard.ui.foreground : Color.foreground
+      foreground: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground
       fontFamily: wizard.ui ? wizard.ui.fontFamily : Style.font.family
       Layout.alignment: Qt.AlignVCenter
       onClicked: wizard.done()
@@ -84,7 +85,7 @@ Column {
       text: "rclone's built-in Google credentials are being retired during 2026 and are "
           + "rate-limited to 10 requests/second shared across every rclone user worldwide. "
           + "Your own client ID avoids both."
-      color: wizard.ui ? wizard.ui.dim : Color.foreground
+      color: wizard.ui ? wizard.ui.dim : Commons.Color.foreground
       font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.caption
       wrapMode: Text.WordWrap
@@ -106,7 +107,7 @@ Column {
       Text {
         width: parent.width
         text: "Already have a Google Cloud project?"
-        color: wizard.ui ? wizard.ui.foreground : Color.foreground
+        color: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground
         font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.WordWrap
@@ -117,7 +118,7 @@ Column {
         text: "Reuse it only if it is your own and has no outside users. Create a NEW "
             + "credential of type Desktop app inside it — never reuse another app's "
             + "client — then skip to the fields below."
-        color: wizard.ui ? wizard.ui.dim : Color.foreground
+        color: wizard.ui ? wizard.ui.dim : Commons.Color.foreground
         font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         wrapMode: Text.WordWrap
@@ -129,7 +130,7 @@ Column {
             + "SEPARATE project instead. Full Drive access is a restricted scope, so "
             + "adding it forces re-verification and caps the app at 100 users until "
             + "Google approves it."
-        color: wizard.ui ? wizard.ui.urgent : Color.foreground
+        color: wizard.ui ? wizard.ui.urgent : Commons.Color.foreground
         font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         wrapMode: Text.WordWrap
@@ -140,7 +141,7 @@ Column {
         text: "Open Credentials in an existing project"
         bordered: true
         fontSize: Style.font.caption
-        foreground: wizard.ui ? wizard.ui.foreground : Color.foreground
+        foreground: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground
         fontFamily: wizard.ui ? wizard.ui.fontFamily : Style.font.family
         onClicked: Qt.openUrlExternally(Model.driveCredentialsUrl)
       }
@@ -151,7 +152,7 @@ Column {
   Text {
     width: parent.width
     text: "OR START A FRESH PROJECT"
-    color: wizard.ui ? wizard.ui.foreground : Color.foreground
+    color: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground
     opacity: 0.6
     font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
@@ -193,7 +194,7 @@ Column {
         Text {
           Layout.fillWidth: true
           text: "The " + Model.driveScopes.length + " scopes for step 3"
-          color: wizard.ui ? wizard.ui.foreground : Color.foreground
+          color: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground
           font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
           font.pixelSize: Style.font.bodySmall
           elide: Text.ElideRight
@@ -202,7 +203,7 @@ Column {
         Text {
           Layout.fillWidth: true
           text: ".../auth/drive · /docs · /drive.metadata.readonly"
-          color: wizard.ui ? wizard.ui.dim : Color.foreground
+          color: wizard.ui ? wizard.ui.dim : Commons.Color.foreground
           font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight
@@ -214,7 +215,7 @@ Column {
       PanelActionButton {
         iconText: "󰆏"
         tooltipText: "Copy all scopes"
-        foreground: wizard.ui ? wizard.ui.foreground : Color.foreground
+        foreground: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground
         fontFamily: wizard.ui ? wizard.ui.fontFamily : Style.font.family
         Layout.alignment: Qt.AlignVCenter
         onClicked: if (wizard.service) wizard.service.copyText(Model.driveScopes.join("\n"), "scopes")
@@ -222,7 +223,7 @@ Column {
     }
   }
 
-  PanelSeparator { foreground: wizard.ui ? wizard.ui.foreground : Color.foreground }
+  PanelSeparator { foreground: wizard.ui ? wizard.ui.foreground : Commons.Color.foreground }
 
   // ---- Credentials ---------------------------------------------------------
   CredentialsForm {
@@ -243,7 +244,7 @@ Column {
     width: parent.width
     visible: wizard.service && wizard.service.statusLine !== ""
     text: wizard.service ? wizard.service.statusLine : ""
-    color: wizard.ui ? wizard.ui.dim : Color.foreground
+    color: wizard.ui ? wizard.ui.dim : Commons.Color.foreground
     font.family: wizard.ui ? wizard.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
     wrapMode: Text.WordWrap

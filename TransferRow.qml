@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "Model.js" as Model
 
 // One in-flight transfer: name, progress bar, and a size/speed/ETA line.
@@ -21,7 +22,7 @@ Column {
   Text {
     width: parent.width
     text: Model.baseName(root.transfer ? root.transfer.name : "")
-    color: ui ? ui.foreground : Color.foreground
+    color: ui ? ui.foreground : Commons.Color.foreground
     font.family: ui ? ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.body
     elide: Text.ElideRight
@@ -39,7 +40,7 @@ Column {
       width: parent.width * Math.max(0, Math.min(100, Number(root.transfer ? root.transfer.percentage : 0))) / 100
       height: parent.height
       radius: parent.radius
-      color: root.ui ? root.ui.foreground : Color.foreground
+      color: root.ui ? root.ui.foreground : Commons.Color.foreground
 
       Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
     }
@@ -48,7 +49,7 @@ Column {
   Text {
     width: parent.width
     text: Model.transferSubtitle(root.transfer || {}, root.remote)
-    color: ui ? ui.dim : Color.foreground
+    color: ui ? ui.dim : Commons.Color.foreground
     font.family: ui ? ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
     elide: Text.ElideRight

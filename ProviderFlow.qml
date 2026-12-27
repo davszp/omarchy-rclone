@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -45,7 +46,7 @@ Column {
       Text {
         Layout.fillWidth: true
         text: "Connecting " + (root.service ? root.service.flowName : "")
-        color: root.ui ? root.ui.foreground : Color.foreground
+        color: root.ui ? root.ui.foreground : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.title
         elide: Text.ElideRight
@@ -54,7 +55,7 @@ Column {
       Text {
         Layout.fillWidth: true
         text: root.service ? root.service.flowType : ""
-        color: root.ui ? root.ui.dim : Color.foreground
+        color: root.ui ? root.ui.dim : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight
@@ -64,7 +65,7 @@ Column {
     PanelActionButton {
       iconText: "󰅖"
       tooltipText: "Cancel setup"
-      foreground: root.ui ? root.ui.foreground : Color.foreground
+      foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
       fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
       Layout.alignment: Qt.AlignVCenter
       onClicked: root.cancelled()
@@ -79,7 +80,7 @@ Column {
     width: parent.width
     visible: Model.stepLabel(root.step) !== ""
     text: Model.stepLabel(root.step)
-    color: root.ui ? root.ui.foreground : Color.foreground
+    color: root.ui ? root.ui.foreground : Commons.Color.foreground
     font.family: root.ui ? root.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
     wrapMode: Text.WordWrap
@@ -89,7 +90,7 @@ Column {
     width: parent.width
     visible: root.waiting
     text: "Waiting for rclone… if a browser window opened, finish signing in there."
-    color: root.ui ? root.ui.dim : Color.foreground
+    color: root.ui ? root.ui.dim : Commons.Color.foreground
     font.family: root.ui ? root.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
     wrapMode: Text.WordWrap
@@ -111,7 +112,7 @@ Column {
         // Mark rclone's own default so a long Examples list still has an
         // obvious "just proceed" answer.
         selected: String(modelData.value) === String(root.step.default || "")
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         onClicked: root.submit(modelData.value)
       }
@@ -133,7 +134,7 @@ Column {
       placeholderText: String(root.step.default || "") !== ""
         ? String(root.step.default)
         : String(root.step.name || "")
-      foreground: root.ui ? root.ui.foreground : Color.foreground
+      foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
       onAccepted: root.submit(field.text)
     }
 
@@ -145,7 +146,7 @@ Column {
         text: "Next"
         bordered: true
         fontSize: Style.font.caption
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         Layout.fillWidth: true
         // Optional steps are legitimately blank — rclone's own advice for most
@@ -160,7 +161,7 @@ Column {
         visible: !(root.step.required === true)
         bordered: true
         fontSize: Style.font.caption
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         onClicked: root.submit("")
       }

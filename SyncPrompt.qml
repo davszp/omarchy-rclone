@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -90,7 +91,7 @@ Rectangle {
       id: remotePath
       Layout.fillWidth: true
       placeholderText: "documents"
-      foreground: ui ? ui.foreground : Color.foreground
+      foreground: ui ? ui.foreground : Commons.Color.foreground
     }
 
     Label { text: "Local path" }
@@ -98,7 +99,7 @@ Rectangle {
       id: localPath
       Layout.fillWidth: true
       placeholderText: "~/Documents"
-      foreground: ui ? ui.foreground : Color.foreground
+      foreground: ui ? ui.foreground : Commons.Color.foreground
     }
 
     Label { text: "Mode" }
@@ -140,8 +141,8 @@ Rectangle {
       text: (Model.syncModeDestroys(root.modeVerb()) ? "⚠ " : "")
             + Model.syncModeHelp(root.modeVerb(), root.destFs)
       color: Model.syncModeDestroys(root.modeVerb())
-        ? (ui ? ui.urgent : Color.foreground)
-        : (ui ? ui.dim : Color.foreground)
+        ? (ui ? ui.urgent : Commons.Color.foreground)
+        : (ui ? ui.dim : Commons.Color.foreground)
       font.family: ui ? ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.caption
       wrapMode: Text.WordWrap
@@ -156,7 +157,7 @@ Rectangle {
       visible: root.twoWay
       label: "First run for this pair"
       description: "Required once. Merges both sides; the remote wins conflicts."
-      foreground: ui ? ui.foreground : Color.foreground
+      foreground: ui ? ui.foreground : Commons.Color.foreground
       fontFamily: ui ? ui.fontFamily : Style.font.family
       onClicked: checked = !checked
     }
@@ -166,7 +167,7 @@ Rectangle {
       Layout.fillWidth: true
       label: "Dry run"
       description: "Report what would change, transfer and delete nothing"
-      foreground: ui ? ui.foreground : Color.foreground
+      foreground: ui ? ui.foreground : Commons.Color.foreground
       fontFamily: ui ? ui.fontFamily : Style.font.family
       onClicked: checked = !checked
     }
@@ -175,7 +176,7 @@ Rectangle {
       Layout.fillWidth: true
       text: root.sourceFs === "" || root.destFs === "" ? " "
             : root.sourceFs + (root.twoWay ? "  ⇄  " : "  →  ") + root.destFs
-      color: ui ? ui.dim : Color.foreground
+      color: ui ? ui.dim : Commons.Color.foreground
       font.family: ui ? ui.fontFamily : Style.font.family
       font.pixelSize: Style.font.caption
       elide: Text.ElideMiddle
@@ -190,8 +191,8 @@ Rectangle {
         bordered: true
         fontSize: Style.font.caption
         foreground: (root.mirroring || root.twoWay) && !dryRun.checked
-          ? (root.ui ? root.ui.urgent : Color.foreground)
-          : (root.ui ? root.ui.foreground : Color.foreground)
+          ? (root.ui ? root.ui.urgent : Commons.Color.foreground)
+          : (root.ui ? root.ui.foreground : Commons.Color.foreground)
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         Layout.fillWidth: true
         enabled: root.localFs !== ""
@@ -207,7 +208,7 @@ Rectangle {
         text: "Cancel"
         bordered: true
         fontSize: Style.font.caption
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         onClicked: root.cancelled()
       }
@@ -216,7 +217,7 @@ Rectangle {
 
   component Label: Text {
     Layout.fillWidth: true
-    color: root.ui ? root.ui.foreground : Color.foreground
+    color: root.ui ? root.ui.foreground : Commons.Color.foreground
     opacity: 0.6
     font.family: root.ui ? root.ui.fontFamily : Style.font.family
     font.pixelSize: Style.font.caption
@@ -233,8 +234,8 @@ Rectangle {
     selected: checked
     property bool checked: false
     foreground: urgent && checked
-      ? (root.ui ? root.ui.urgent : Color.foreground)
-      : (root.ui ? root.ui.foreground : Color.foreground)
+      ? (root.ui ? root.ui.urgent : Commons.Color.foreground)
+      : (root.ui ? root.ui.foreground : Commons.Color.foreground)
     fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
     opacity: checked ? 1.0 : 0.55
     onClicked: picked()

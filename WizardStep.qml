@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // One numbered step of a guided setup: circle, title, detail, and a button that
@@ -16,8 +17,8 @@ Rectangle {
 
   readonly property bool warn: step && step.warn === true
   readonly property color accent: warn
-    ? (ui ? ui.urgent : Color.foreground)
-    : (ui ? ui.foreground : Color.foreground)
+    ? (ui ? ui.urgent : Commons.Color.foreground)
+    : (ui ? ui.foreground : Commons.Color.foreground)
 
   implicitHeight: content.implicitHeight + Style.space(16)
   radius: Style.space(4)
@@ -64,7 +65,7 @@ Rectangle {
       Text {
         Layout.fillWidth: true
         text: root.step ? String(root.step.detail) : ""
-        color: root.ui ? root.ui.dim : Color.foreground
+        color: root.ui ? root.ui.dim : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.caption
         wrapMode: Text.WordWrap
@@ -75,7 +76,7 @@ Rectangle {
       text: root.step ? String(root.step.action) : ""
       bordered: true
       fontSize: Style.font.caption
-      foreground: root.ui ? root.ui.foreground : Color.foreground
+      foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
       fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
       Layout.alignment: Qt.AlignVCenter
       onClicked: if (root.step) Qt.openUrlExternally(String(root.step.url))

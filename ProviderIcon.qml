@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import qs.Commons
+import qs.Commons as Commons
 import "Model.js" as Model
 
 // One icon for a backend type, by whichever means suits that type.
@@ -25,7 +26,7 @@ Item {
 
   property string type: ""
   property real iconSize: Style.font.icon
-  property color color: Color.foreground
+  property color color: Commons.Color.foreground
 
   readonly property string kind: {
     var t = String(type || "").toLowerCase()

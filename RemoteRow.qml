@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -70,7 +71,7 @@ Column {
   CursorSurface {
     width: root.width
     hasCursor: root.hasCursor && root.focusedAction === ""
-    foreground: root.ui ? root.ui.foreground : Color.foreground
+    foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
     implicitHeight: rowContent.implicitHeight + Style.spacing.rowPaddingX
 
     MouseArea {
@@ -130,8 +131,8 @@ Column {
         mounted: root.mount !== null
         alert: root.pending > 0 || root.needsReauth
         animate: root.animate
-        accent: Color.accent
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        accent: Commons.Color.accent
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         Layout.alignment: Qt.AlignVCenter
       }
 
@@ -143,7 +144,7 @@ Column {
         Text {
           Layout.fillWidth: true
           text: root.remoteName
-          color: root.ui ? root.ui.foreground : Color.foreground
+          color: root.ui ? root.ui.foreground : Commons.Color.foreground
           font.family: root.ui ? root.ui.fontFamily : Style.font.family
           font.pixelSize: Style.font.body
           elide: Text.ElideRight
@@ -159,8 +160,8 @@ Column {
                ? "sign-in expired — reconnect to use it again"
                : Model.remoteSubtitle(root.remote || {}, root.service ? root.service.probes : {}))
           color: (root.pending > 0 || root.needsReauth)
-            ? (root.ui ? root.ui.urgent : Color.foreground)
-            : (root.ui ? root.ui.dim : Color.foreground)
+            ? (root.ui ? root.ui.urgent : Commons.Color.foreground)
+            : (root.ui ? root.ui.dim : Commons.Color.foreground)
           font.family: root.ui ? root.ui.fontFamily : Style.font.family
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight
@@ -173,7 +174,7 @@ Column {
       Text {
         visible: root.pending > 0 || root.needsReauth
         text: "󰀦"
-        color: root.ui ? root.ui.urgent : Color.foreground
+        color: root.ui ? root.ui.urgent : Commons.Color.foreground
         font.family: root.ui ? root.ui.fontFamily : Style.font.family
         font.pixelSize: Style.font.icon
         Layout.alignment: Qt.AlignVCenter
@@ -190,7 +191,7 @@ Column {
         hasCursor: root.hasCursor && root.focusedAction === "remove"
         iconText: "󰆴"
         tooltipText: "Remove " + root.remoteName
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         enabled: root.service && !root.service.busy
         Layout.alignment: Qt.AlignVCenter
@@ -205,7 +206,7 @@ Column {
         hasCursor: root.hasCursor && root.focusedAction === "mount"
         trackHeight: Style.space(14)
         cursorPad: Style.space(4)
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         Layout.alignment: Qt.AlignVCenter
         onToggled: {
           if (!root.service) return
@@ -233,7 +234,7 @@ Column {
         hasCursor: root.hasCursor && root.focusedAction === "more"
         iconText: "󰇘"
         tooltipText: root.expanded ? "Fewer actions" : "More actions"
-        foreground: root.ui ? root.ui.foreground : Color.foreground
+        foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
         fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
         Layout.alignment: Qt.AlignVCenter
         onClicked: root.expandToggled()
@@ -306,7 +307,7 @@ Column {
     bordered: true
     fontSize: Style.font.caption
     hasCursor: root.hasCursor && root.focusedAction === cursorName
-    foreground: root.ui ? root.ui.foreground : Color.foreground
+    foreground: root.ui ? root.ui.foreground : Commons.Color.foreground
     fontFamily: root.ui ? root.ui.fontFamily : Style.font.family
     onClicked: picked()
   }
