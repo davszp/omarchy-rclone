@@ -19,7 +19,7 @@ Panel {
   property string focusSection: "bandwidth"
   property int remoteIndex: 0
   // Horizontal position within the focused remote row. 0 is the row itself;
-  // 1..3 are its action buttons. Left/right move here, Enter activates.
+  // the rest are its actions, in Model.rowActions order. Enter activates.
   property int actionIndex: 0
   property bool cursorActive: false
   property bool setupOpen: false
@@ -238,9 +238,8 @@ Panel {
       + (focusSection === "remotes" ? " row=" + remoteIndex : "")
   }
 
-  // Starting a provider: Drive needs the console walk-through, everything else
-  // rclone can drive itself.
   // ---- Adding a remote ------------------------------------------------------
+  // Drive needs the console walk-through, everything else rclone can drive itself.
   function startProvider(provider) {
     if (!provider) return
     // A seeded backend needs one answer BEFORE rclone will start, so the grid
@@ -349,8 +348,7 @@ Panel {
     go()
   }
 
-  // Removing a remote edits rclone.conf, so it asks first — even though the
-  // only remotes that offer this are half-made ones with nothing worth keeping.
+  // Removing a remote edits rclone.conf and cannot be undone, so it asks first.
   // The name is in the question because the row it came from will be gone.
   function requestRemove(name) {
     if (!name) return
@@ -524,6 +522,10 @@ Panel {
         if (root.confirmAction !== null) { root.resolveConfirm(false); return }
         // Escape unwinds one layer at a time, innermost first.
         if (rclone.flowActive) rclone.abortFlow()
+        else if (root.formBackend !== null) {
+          root.formBackend = null
+          rclone.clearBackendSchema()
+        }
         else if (root.addOpen) { root.addOpen = false; root.focusSection = "actions" }
         else if (root.movePromptFor !== "") root.movePromptFor = ""
         else if (root.syncPromptFor !== "") root.syncPromptFor = ""
@@ -962,10 +964,7 @@ Panel {
             Repeater {
               model: rclone.transferred.slice(0, 8)
               // With more than one provider configured, a bare filename does
-              // not say where it came from. The glyph is the same one the
-              // REMOTES rows use two sections above, so the vocabulary is
-              // already taught — and it costs one dim character rather than a
-              // line of text.
+              // not say where it came from, so the second line names it.
               Column {
                 required property var modelData
                 width: column.width
@@ -982,8 +981,6 @@ Panel {
 
                 Text {
                   width: parent.width
-                  // Names the provider, because with more than one configured a
-                  // filename alone does not say where it came from.
                   text: Model.transferredSubtitle(
                     modelData, Model.transferRemote(modelData, rclone.remotes))
                   color: modelData.error ? theme.urgent : theme.dim

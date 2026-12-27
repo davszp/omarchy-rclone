@@ -126,8 +126,10 @@ Item {
       _clear()
       reported(String(parsed.error || "Setup failed"), true)
       // Same cleanup as the failure path: a refused start can still have written
-      // a partial remote before rclone objected.
-      if (refused !== "") {
+      // a partial remote before rclone objected. NOT when the helper says it
+      // touched nothing: cleaning up deletes BY NAME, and "already exists" means
+      // that name is the user's own working remote.
+      if (refused !== "" && parsed.untouched !== true) {
         cleanupRunner.start([flow.pluginDir + "rclone-config", "abort", refused])
       }
       refreshNeeded()
@@ -155,7 +157,9 @@ Item {
     onFailed: function(message) {
       // A step that errors mid-flow leaves the same orphan a cancel would, so
       // clean up on this path too rather than only on the deliberate one.
-      var partial = flow.name
+      // Only once rclone has asked something: before that the helper died
+      // without telling us whether the name was ours to delete.
+      var partial = flow.step.state ? flow.name : ""
       flow._clear()
       flow.reported(message, true)
       if (partial !== "") {

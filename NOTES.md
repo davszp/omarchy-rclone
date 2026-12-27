@@ -64,14 +64,16 @@ same blocks.
 
 ## Working on this
 
-`./check` runs everything below plus syntax, `omarchy plugin validate`, and a
-warning for any `.qml` no other file references. **Run it before committing**; it
+`./check` runs everything below plus syntax and `omarchy plugin validate`. **Run it before committing**; it
 must be green, and it must leave no file behind in this directory (gotcha 10).
+`./check --no-panel` leaves out the last test, which opens the panel on your
+desktop and exercises the *installed* copy, not this checkout.
 
 | test | needs | covers |
 |---|---|---|
 | `test/model-test.js` | node | all of `Model.js` — pure logic, no QML imports |
 | `test/status-test.py` | python3 | `status.py`'s pure functions (dict in, dict out) |
+| `test/dead-code.py` | python3 | nothing in the plugin has lost its last caller |
 | `test/glyph-coverage.py` | python3 | every Nerd Font codepoint the QML draws actually exists |
 | `test/remote-lifecycle-test.sh` | rclone + fusermount3 | add → mount → remove, against its own daemon in a temp `HOME`; also asserts no credential reaches argv |
 | `test/panel-test.sh` | a running Omarchy shell | drives the LIVE widget over IPC |
@@ -196,7 +198,8 @@ deleted remote.** `mount/unmount` disposes the VFS; the forced unmount removes
 only the kernel mount and leaves the VFS running for the daemon's lifetime, where
 nothing in the rc API can stop it. An orphan keeps polling, so it keeps refreshing
 its OAuth token, and rclone writes that token back — re-creating a section that was
-deleted, with a `token` and no `type`.
+deleted, with a `token` and no `type`. **Fixed upstream in rclone 1.76** ("Fix VFS
+instance leaks on mount failures and unmounts"); everything here stays for 1.75.
 
 So **a section with no `type` is never a half-made remote**: `config create` writes
 the type in the same write, and `config update --continue` refuses an unknown name,
@@ -216,7 +219,12 @@ remote names are case-sensitive, so `Box` and `box` are two remotes.
 **14. A failed `config/create` leaves a phantom in the daemon's memory** with
 nothing on disk — its `config/dump` lists the remote, the file and the CLI do not.
 Existence checks must read the config FILE, or a user who retries a failed setup is
-told the name already exists with nothing to resume.
+told the name already exists with nothing to resume. An ENCRYPTED config reads as a
+file with no sections, so that one case does ask the daemon.
+
+The refusal carries `untouched: true`, and `ConfigFlow` must not clean up after it:
+cleanup deletes by name, so it once deleted the very remote it had refused to
+overwrite.
 
 **15. A message must never resize the panel.** The status area is a fixed-height
 slot in the REMOTES header precisely for that reason: as its own row in the column
@@ -384,9 +392,9 @@ exit 2                        # mount still live, nothing lost
 ```
 
 `force` overrides. The count comes from `status.py --pending <mountpoint>` — one
-implementation for both the guard and the panel. **Do not re-implement it in
-bash:** behind the `|| echo 0` a shell version needs, any mistake reads as "nothing
-pending" and the guard silently never fires.
+implementation for both the guard and the panel. When the queue cannot be read it
+prints `unknown`, and the unmount is refused. **Never turn a failure into 0:** that is
+"nothing pending", and a daemon too busy to answer is exactly when something is.
 
 **Moving a mount** is unmount + mount, because rclone cannot relocate a live FUSE
 mount. `rclone-rc remount` does the pair in one process and `repin` rewrites the
@@ -408,7 +416,7 @@ shortcuts while typing a path, and Escape unwinds one layer at a time
 
 ## Adding a provider
 
-Adding one means **a row in `PROVIDERS` in `Model.js` and nothing else** — there is
+Adding one means **a row in `quickProviders` in `Model.js` and nothing else** — there is
 no per-provider code. If a backend refuses to start without a value rclone never
 asks for, give it a `seed` (zoho needs `region`).
 

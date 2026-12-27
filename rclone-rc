@@ -78,6 +78,14 @@ case "$ACTION" in
   # simply never fired.
   forget-config|clear-recents|stop-all|unmount-all|reap-residue) : ;;
   remove-remote) [ -n "$FS" ] || usage ;;
+  # An option we do not recognise must REFUSE, never be ignored: `mirror a b
+  # --dry-run` used to run for real, and deleted what it was asked to preview.
+  copy|mirror|bisync)
+    [ -n "$MOUNTPOINT" ] || usage
+    case "$ACTION:$EXTRA" in
+      *:|*:dry|bisync:resync|bisync:resync,dry|bisync:dry,resync) : ;;
+      *) echo "$ACTION: unknown option '$EXTRA' — nothing was run" >&2; usage ;;
+    esac ;;
   "")   usage ;;
   *)    [ -n "$MOUNTPOINT" ] || usage ;;
 esac
@@ -120,8 +128,11 @@ wait_for_daemon() {
 # `fusermount3 -u` below bypasses rclone entirely, so anything still queued is
 # simply lost. Checking first is the difference between "unmount failed" and
 # "your file is gone".
+#
+# Prints "unknown" when the queue could not be read. That must never be reported
+# as 0: a daemon too busy to answer is exactly when uploads are in flight.
 pending_for() { # pending_for <mountpoint> -> count on stdout
-  python3 "$(dirname "$0")/status.py" --pending "$1" 2>/dev/null || echo 0
+  python3 "$SELF_DIR/status.py" --pending "$1" 2>/dev/null || echo unknown
 }
 
 # Unmount and CONFIRM it happened.
@@ -139,17 +150,22 @@ unmount_verified() {
   if [ "$force" != "force" ]; then
     local waiting
     waiting="$(pending_for "$target")"
-    if [ "${waiting:-0}" -gt 0 ] 2>/dev/null; then
-      echo "$waiting file(s) not yet uploaded from $target — wait, or force" >&2
-      return 2
-    fi
+    case "$waiting" in
+      0) : ;;
+      ""|*[!0-9]*)
+        echo "could not check $target for files still uploading — try again" >&2
+        return 2 ;;
+      *)
+        echo "$waiting file(s) not yet uploaded from $target — wait, or force" >&2
+        return 2 ;;
+    esac
   fi
 
   # Give rclone's OWN unmount a real chance before forcing, because the two are
   # not equivalent: `mount/unmount` shuts the VFS down and drops it from
   # `vfs/list`, while `fusermount3 -u` removes the kernel mount behind rclone's
   # back and leaves that VFS ACTIVE for the lifetime of the daemon (measured
-  # both ways against rclone 1.75). An orphaned VFS keeps polling for changes,
+  # both ways against rclone 1.75; 1.76 cleans up, but 1.75 is still out there). An orphaned VFS keeps polling for changes,
   # so it keeps refreshing its OAuth token, and every refresh writes the token
   # back into the config file. Do that to a remote whose section has just been
   # deleted and rclone RE-CREATES the section holding a token and no `type` —
@@ -215,27 +231,7 @@ for name in sorted(data):
 # mounted, and restores the lot a couple of seconds later — the bulk action
 # would appear to do nothing at all.
 suppress_edit() { # suppress_edit <suppress|unsuppress> <mountpoint>
-  MODE="$1" MP="$2" SUPPRESS_FILE="$HOME/.config/rclone/omarchy-suppressed.json" python3 - <<'PY2'
-import json, os, tempfile
-path = os.environ["SUPPRESS_FILE"]
-mode, mp = os.environ["MODE"], os.environ["MP"]
-try:
-    with open(path) as fh:
-        rows = json.load(fh)
-    if not isinstance(rows, list):
-        rows = []
-except (OSError, json.JSONDecodeError):
-    rows = []
-rows = [r for r in rows if r != mp]
-if mode == "suppress":
-    rows.append(mp)
-os.makedirs(os.path.dirname(path), exist_ok=True)
-tmp = tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path), delete=False, encoding="utf-8")
-json.dump(rows, tmp, indent=2)
-tmp.close()
-os.replace(tmp.name, path)
-print("%s %s (%d suppressed)" % (mode, mp, len(rows)))
-PY2
+  state_edit "$1" "$HOME/.config/rclone/omarchy-suppressed.json" "$2"
 }
 
 AUTO_FILE="$HOME/.config/rclone/omarchy-automounts.json"
@@ -247,82 +243,137 @@ AUTO_FILE="$HOME/.config/rclone/omarchy-automounts.json"
 # it failed silently. So record what we actually requested.
 MOUNTFS_FILE="$HOME/.config/rclone/omarchy-mountfs.json"
 
-remember_fs() { # remember_fs <mountpoint> <fs>
-  MP="$1" FS="$2" MOUNTFS_FILE="$MOUNTFS_FILE" python3 - <<'PY2'
-import json, os, tempfile
-path = os.environ["MOUNTFS_FILE"]
-mp, fs = os.environ["MP"], os.environ["FS"]
-try:
-    with open(path) as fh:
-        data = json.load(fh)
-    if not isinstance(data, dict):
-        data = {}
-except (OSError, json.JSONDecodeError):
-    data = {}
-data[mp] = fs
-tmp = tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path), delete=False, encoding="utf-8")
-json.dump(data, tmp, indent=2)
-tmp.close()
-os.replace(tmp.name, path)
-PY2
-}
-
-forget_fs() { # forget_fs <mountpoint>
-  MP="$1" MOUNTFS_FILE="$MOUNTFS_FILE" python3 - <<'PY2'
-import json, os, tempfile
-path = os.environ["MOUNTFS_FILE"]
-mp = os.environ["MP"]
-try:
-    with open(path) as fh:
-        data = json.load(fh)
-    if not isinstance(data, dict):
-        data = {}
-except (OSError, json.JSONDecodeError):
-    data = {}
-data.pop(mp, None)
-try:
-    tmp = tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path), delete=False, encoding="utf-8")
-    json.dump(data, tmp, indent=2)
-    tmp.close()
-    os.replace(tmp.name, path)
-except OSError:
-    pass
-PY2
-}
-
-# pin/unpin edit the login-mount list. Written with python rather than jq so the
-# plugin has no extra dependency, and atomically so a crash mid-write cannot
+# The ONE writer of this plugin's state files. Python rather than jq so there is
+# no extra dependency, and always tempfile + rename, so a crash mid-write cannot
 # leave a truncated file that would silently drop every login mount.
-pin_edit() {
-  local mode="$1" fs="$2" mountpoint="$3"
-  mkdir -p "$(dirname "$AUTO_FILE")"
-  MODE="$mode" FS="$fs" MP="$mountpoint" AUTO_FILE="$AUTO_FILE" python3 - <<'PY'
+#
+# Values go through the environment, not argv: an fs is a connection string and
+# may carry a credential (`sftp,pass=…:`).
+state_edit() { # state_edit <op> <file> <mountpoint> [fs] [old mountpoint | remote name]
+  OP="$1" STATE_FILE="$2" MP="$3" FS="${4:-}" OTHER="${5:-}" python3 - <<'PY'
 import json, os, tempfile
-path = os.environ["AUTO_FILE"]
-mode, fs, mp = os.environ["MODE"], os.environ["FS"], os.environ["MP"]
+
+op, path = os.environ["OP"], os.environ["STATE_FILE"]
+mp, fs, other = os.environ["MP"], os.environ["FS"], os.environ["OTHER"]
+shape = dict if op in ("remember", "forget") else list
+
 try:
-    with open(path) as fh:
-        rows = json.load(fh)
-    if not isinstance(rows, list):
-        rows = []
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, shape):
+        data = shape()
 except (OSError, json.JSONDecodeError):
-    rows = []
-rows = [r for r in rows
-        if isinstance(r, dict) and r.get("mountPoint") not in (mp,)]
-if mode == "pin":
-    rows.append({"fs": fs, "mountPoint": mp})
-tmp = tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path),
-                                  delete=False, encoding="utf-8")
-json.dump(rows, tmp, indent=2)
-tmp.close()
+    data = shape()
+
+
+def without(*points):
+    return [r for r in data if isinstance(r, dict) and r.get("mountPoint") not in points]
+
+
+def owned(row):
+    """Does this pin belong to the remote named `other`? Same rule as
+    Model.mountForRemote: the name, then one of the characters that can follow it."""
+    return str(row.get("fs", "")).startswith((other + ":", other + ",", other + "{"))
+
+
+if op == "pin":
+    data = without(mp) + [{"fs": fs, "mountPoint": mp}]
+elif op == "unpin":
+    data = without(mp)
+elif op == "repin":
+    data = without(mp, other) + [{"fs": fs, "mountPoint": mp}]
+elif op == "unpin-remote":
+    data = [r for r in without() if not owned(r)]
+elif op == "suppress":
+    data = [r for r in data if r != mp] + [mp]
+elif op == "unsuppress":
+    data = [r for r in data if r != mp]
+elif op == "remember":
+    data[mp] = fs
+elif op == "forget":
+    data.pop(mp, None)
+else:
+    raise SystemExit("state_edit: unknown op " + op)
+
+os.makedirs(os.path.dirname(path), exist_ok=True)
+with tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path),
+                                 delete=False, encoding="utf-8") as tmp:
+    json.dump(data, tmp, indent=2)
 os.replace(tmp.name, path)
-print("%s %s (%d login mounts)" % (mode, mp, len(rows)))
+print("%s %s (%d entries)" % (op, mp or other, len(data)))
 PY
+}
+
+remember_fs() { state_edit remember "$MOUNTFS_FILE" "$1" "$2" >/dev/null; }
+forget_fs()   { state_edit forget "$MOUNTFS_FILE" "$1" >/dev/null || true; }
+
+# Every live mount as "<fs><TAB><mountpoint>". Nothing at all if the daemon
+# cannot be asked.
+list_mounts() {
+  rc mount/listmounts 2>/dev/null | python3 -c 'import json, sys
+try:
+    for m in (json.load(sys.stdin).get("mountPoints") or []):
+        print("%s\t%s" % (m.get("Fs", ""), m.get("MountPoint", "")))
+except Exception: pass' || true
+}
+
+# Every RUNNING job as "<id><TAB><group>".
+#
+# `runningIds`, not `jobids`: the latter keeps finished jobs for a minute, so
+# clear-recents took a transfer that had just completed for one in progress and
+# skipped exactly the rows the user was trying to clear.
+running_jobs() {
+  local job_id
+  for job_id in $(rc job/list 2>/dev/null | python3 -c 'import json, sys
+try: print(" ".join(str(i) for i in (json.load(sys.stdin).get("runningIds") or [])))
+except Exception: pass' || true); do
+    rc job/status jobid="$job_id" 2>/dev/null | JOB_ID="$job_id" python3 -c 'import json, os, sys
+try: print("%s\t%s" % (os.environ["JOB_ID"], json.load(sys.stdin).get("group") or ""))
+except Exception: pass' || true
+  done
+}
+
+# Mount FS at a folder and record what was asked for.
+#
+# Durations are NANOSECONDS and sizes BYTES in the rc API — confirmed via
+# `rclone rc options/get`, which reports CacheMaxAge=3600000000000 for the
+# 1h default. Do not pass "5G" or "24h" strings here.
+#
+# DirCacheTime is rclone's default 5 minutes, NOT the hour this used to
+# carry. PollInterval only helps on backends that implement change
+# notification: measured 2026-08-16, a file created directly on the remote
+# appeared in the mount after 3.0s on Google Drive and had still not
+# appeared after 40s on Zoho, which has no ChangeNotify. On those backends
+# DirCacheTime is the ONLY bound on how stale a listing gets, and an hour is
+# long enough to look broken. The cost is a re-listing when you browse a
+# directory whose cache expired — on access, not a background poll.
+#
+# Locked, and a no-op when the daemon already has the folder: the widget runs once
+# per monitor and every instance reconciles at login, so two of them asked for the
+# same mount and the loser logged "directory already mounted" as an error.
+do_mount() { # do_mount <fs> <mountpoint>
+  local lock
+  exec {lock}>"$HOME/.config/rclone/omarchy-mount.lock"
+  flock -w 60 "$lock" || { echo "another mount is still in progress" >&2; return 1; }
+  if list_mounts | cut -f2- | grep -qxF -- "$2"; then
+    exec {lock}>&-
+    return 0
+  fi
+  mkdir -p "$2"
+  rc mount/mount fs="$1" mountPoint="$2" vfsOpt='{
+    "CacheMode": "full",
+    "CacheMaxSize": 5368709120,
+    "CacheMaxAge": 86400000000000,
+    "DirCacheTime": 300000000000,
+    "PollInterval": 15000000000
+  }'
+  remember_fs "$2" "$1"
+  exec {lock}>&-
 }
 
 case "$ACTION" in
   pin|unpin)
-    pin_edit "$ACTION" "$FS" "$MOUNTPOINT"
+    state_edit "$ACTION" "$AUTO_FILE" "$MOUNTPOINT" "$FS"
     exit 0
     ;;
   suppress|unsuppress)
@@ -333,27 +384,7 @@ case "$ACTION" in
     # Drop the old path and add the new one in a single rewrite.
     OLD="${EXTRA:-}"
     [ -n "$OLD" ] || { echo "repin needs the old path" >&2; exit 1; }
-    MODE=repin FS="$FS" MP="$MOUNTPOINT" OLDMP="$OLD" AUTO_FILE="$AUTO_FILE" python3 - <<'PY2'
-import json, os, tempfile
-path = os.environ["AUTO_FILE"]
-fs, mp, old = os.environ["FS"], os.environ["MP"], os.environ["OLDMP"]
-try:
-    with open(path) as fh:
-        rows = json.load(fh)
-    if not isinstance(rows, list):
-        rows = []
-except (OSError, json.JSONDecodeError):
-    rows = []
-rows = [r for r in rows
-        if isinstance(r, dict) and r.get("mountPoint") not in (mp, old)]
-rows.append({"fs": fs, "mountPoint": mp})
-tmp = tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path),
-                                  delete=False, encoding="utf-8")
-json.dump(rows, tmp, indent=2)
-tmp.close()
-os.replace(tmp.name, path)
-print("repin %s -> %s (%d login mounts)" % (old, mp, len(rows)))
-PY2
+    state_edit repin "$AUTO_FILE" "$MOUNTPOINT" "$FS" "$OLD"
     exit 0
     ;;
   remount)
@@ -369,18 +400,8 @@ PY2
     # Abort rather than mount a second copy if the old one will not let go —
     # and abort rather than drop pending uploads when moving a busy mount.
     unmount_verified "$OLD" "$FORCE" || exit 1
-    mkdir -p "$MOUNTPOINT"
-    rc mount/mount fs="$FS" mountPoint="$MOUNTPOINT" vfsOpt='{
-      "CacheMode": "full",
-      "CacheMaxSize": 5368709120,
-      "CacheMaxAge": 86400000000000,
-      "DirCacheTime": 300000000000,
-      "PollInterval": 15000000000
-    }'
-    # Forget FIRST: a remount to the same path shares a key, and forgetting
-    # afterwards deleted the entry that had just been recorded.
-    forget_fs "$OLD"
-    remember_fs "$MOUNTPOINT" "$FS"
+    do_mount "$FS" "$MOUNTPOINT"
+    [ "$OLD" = "$MOUNTPOINT" ] || forget_fs "$OLD"
     # Leave no empty stub behind. rmdir refuses a non-empty directory, so this
     # cannot delete anything the user still has in there.
     rmdir "$OLD" 2>/dev/null || true
@@ -442,39 +463,17 @@ PY2
             echo "still mounted at $mp — nothing was removed" >&2
             exit 1
           fi
-          pin_edit unpin "" "$mp" >/dev/null 2>&1 || true
-          forget_fs "$mp" || true
+          state_edit unpin "$AUTO_FILE" "$mp" >/dev/null 2>&1 || true
+          forget_fs "$mp"
           suppress_edit unsuppress "$mp" >/dev/null 2>&1 || true
           ;;
       esac
-    done < <(rc mount/listmounts 2>/dev/null | python3 -c 'import json,sys
-try:
-    for m in (json.load(sys.stdin).get("mountPoints") or []):
-        print("%s\t%s" % (m.get("Fs",""), m.get("MountPoint","")))
-except Exception: pass' || true)
+    done < <(list_mounts)
 
     # A pin can outlive its mount, so clear any that name this remote even when
     # nothing was mounted — otherwise reconcile would try to restore a remote
     # that no longer exists, three times, and then give up silently.
-    NAME="$FS" AUTO_FILE="$AUTO_FILE" python3 - <<'PY' || true
-import json, os, tempfile
-path, name = os.environ["AUTO_FILE"], os.environ["NAME"]
-try:
-    with open(path) as fh:
-        rows = json.load(fh)
-    if not isinstance(rows, list):
-        rows = []
-except (OSError, json.JSONDecodeError):
-    rows = []
-def owns(fs):
-    return fs.startswith(name + ":") or fs.startswith(name + ",") or fs.startswith(name + "{")
-kept = [r for r in rows if not owns(str(r.get("fs", "")))]
-if len(kept) != len(rows):
-    tmp = tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path), delete=False, encoding="utf-8")
-    json.dump(kept, tmp, indent=2)
-    tmp.close()
-    os.replace(tmp.name, path)
-PY
+    state_edit unpin-remote "$AUTO_FILE" "" "" "$FS" >/dev/null || true
 
     rclone config delete "$FS"
     # The daemon can write a token back into the section between the unmount and
@@ -506,14 +505,7 @@ print(json.dumps({"ok": True, "reaped": len(names), "names": names}))'
     # destination — which is why the UI must not promise a pause.
     wait_for_daemon
     stopped=0
-    for job_id in $(rc job/list 2>/dev/null \
-      | python3 -c 'import json,sys
-try: print(" ".join(str(i) for i in (json.load(sys.stdin).get("jobids") or [])))
-except Exception: pass' || true); do
-      group="$(rc job/status jobid="$job_id" 2>/dev/null \
-        | python3 -c 'import json,sys
-try: print(json.load(sys.stdin).get("group") or "")
-except Exception: print("")' || true)"
+    while IFS=$'\t' read -r job_id group; do
       # The legacy verb forms are still matched here, and only here: a transfer
       # started before this plugin was upgraded is still running in the daemon,
       # and leaving it going after the user pressed "stop everything" would be
@@ -523,7 +515,7 @@ except Exception: print("")' || true)"
         "$JOB_GROUP_PREFIX"*|copy\ *|mirror\ *|bisync\ *)
           rc job/stop jobid="$job_id" >/dev/null 2>&1 && stopped=$((stopped + 1)) ;;
       esac
-    done
+    done < <(running_jobs)
     echo "{\"ok\":true,\"stopped\":$stopped}"
     ;;
   unmount-all)
@@ -534,7 +526,7 @@ except Exception: print("")' || true)"
     # Process substitution, not a pipe: a pipe puts the loop in a subshell and
     # the counters would come back zero. `read -r` rather than word splitting,
     # because a mount point may contain spaces.
-    while IFS= read -r mp; do
+    while IFS=$'\t' read -r _ mp; do
       [ -n "$mp" ] || continue
       if unmount_verified "$mp" "$FS"; then
         # Suppress BEFORE counting: an unmount that reconcile immediately undoes
@@ -544,10 +536,7 @@ except Exception: print("")' || true)"
       else
         failed=$((failed + 1))
       fi
-    done < <(rc mount/listmounts 2>/dev/null | python3 -c 'import json,sys
-try:
-    for m in (json.load(sys.stdin).get("mountPoints") or []): print(m.get("MountPoint",""))
-except Exception: pass')
+    done < <(list_mounts)
     if [ "$failed" -gt 0 ]; then
       echo "unmounted $done_count, $failed still busy" >&2
       exit 1
@@ -563,18 +552,7 @@ except Exception: pass')
     # Measured: resetting one group dropped exactly that group's rows from
     # core/transferred (51 -> 48) and left every other group alone.
     wait_for_daemon
-    busy=""
-    for job_id in $(rc job/list 2>/dev/null \
-      | python3 -c 'import json,sys
-try: print(" ".join(str(i) for i in (json.load(sys.stdin).get("jobids") or [])))
-except Exception: pass' || true); do
-      group="$(rc job/status jobid="$job_id" 2>/dev/null \
-        | python3 -c 'import json,sys
-try: print(json.load(sys.stdin).get("group") or "")
-except Exception: print("")' || true)"
-      [ -n "$group" ] && busy="${busy}${group}
-"
-    done
+    busy="$(running_jobs | cut -f2-)"
     rc core/group-list 2>/dev/null \
       | python3 -c 'import json,sys
 try:
@@ -584,7 +562,7 @@ except Exception: pass' \
           [ -n "$group" ] || continue
           # Exact whole-line match, so a group whose name is a substring of a
           # running one is not skipped by accident.
-          printf '%s' "$busy" | grep -qxF -- "$group" && continue
+          printf '%s\n' "$busy" | grep -qxF -- "$group" && continue
           rc core/stats-reset group="$group" >/dev/null 2>&1
         done
 
@@ -627,27 +605,7 @@ except Exception: pass' \
   mount)
     [ -n "$FS" ] || { echo "mount needs an fs" >&2; exit 1; }
     wait_for_daemon
-    mkdir -p "$MOUNTPOINT"
-    # Durations are NANOSECONDS and sizes BYTES in the rc API — confirmed via
-    # `rclone rc options/get`, which reports CacheMaxAge=3600000000000 for the
-    # 1h default. Do not pass "5G" or "24h" strings here.
-    #
-    # DirCacheTime is rclone's default 5 minutes, NOT the hour this used to
-    # carry. PollInterval only helps on backends that implement change
-    # notification: measured 2026-08-16, a file created directly on the remote
-    # appeared in the mount after 3.0s on Google Drive and had still not
-    # appeared after 40s on Zoho, which has no ChangeNotify. On those backends
-    # DirCacheTime is the ONLY bound on how stale a listing gets, and an hour is
-    # long enough to look broken. The cost is a re-listing when you browse a
-    # directory whose cache expired — on access, not a background poll.
-    rc mount/mount fs="$FS" mountPoint="$MOUNTPOINT" vfsOpt='{
-      "CacheMode": "full",
-      "CacheMaxSize": 5368709120,
-      "CacheMaxAge": 86400000000000,
-      "DirCacheTime": 300000000000,
-      "PollInterval": 15000000000
-    }'
-    remember_fs "$MOUNTPOINT" "$FS"
+    do_mount "$FS" "$MOUNTPOINT"
     ;;
   *)
     usage

@@ -84,6 +84,9 @@ function eq(actual, expected, label) {
   eq(M.formatEta(-5), "", "negative eta is unknown")
   eq(M.formatEta(45), "45s", "seconds")
   eq(M.formatEta(90), "1m 30s", "minutes and seconds")
+  eq(M.formatEta(59.7), "1m 0s", "a fraction never prints 60s")
+  eq(M.formatEta(119.7), "2m 0s", "nor 1m 60s")
+  eq(M.formatEta(0.2), "1s", "almost done is not unknown")
   eq(M.formatEta(3700), "1h 1m", "hours and minutes")
   eq(M.formatEta(90000), "1d 1h", "days and hours")
 }
@@ -94,6 +97,7 @@ function eq(actual, expected, label) {
   eq(M.formatBytes(null), "0 B", "null is zero, not NaN")
   eq(M.formatBytes(999), "999 B", "below the unit boundary")
   eq(M.formatBytes(1000), "1 KB", "unit boundary")
+  eq(M.formatBytes(999700), "1 MB", "rounding never prints 1000 KB")
   eq(M.formatBytes(1536), "1.54 KB", "two decimals under 10")
   eq(M.formatBytes(15360), "15.4 KB", "one decimal under 100")
   eq(M.formatBytes(153600), "154 KB", "no decimals at or above 100")

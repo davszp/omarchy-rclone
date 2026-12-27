@@ -19,7 +19,7 @@ Column {
   property string homeDir: ""
   property bool hasCursor: false
   // Which action the keyboard cursor is on, BY NAME: "" (the row itself),
-  // "pin", "sync" or "mount". Named rather than numbered because the visual
+  // or one of Model.rowActions. Named rather than numbered because the visual
   // order and the declaration order are not the same thing, and an index
   // silently meant "whichever button I declared third".
   property string focusedAction: ""
@@ -33,8 +33,8 @@ Column {
   property bool expanded: false
 
   readonly property string remoteName: remote ? String(remote.name) : ""
-  // No `type` in the config: rclone wrote the section but the setup that
-  // fills it in never finished. Cannot be mounted, probed or repaired.
+  // A `type` and nothing else in the config: setup was abandoned before it asked
+  // anything. Cannot be mounted or probed (see classify_config in status.py).
   readonly property bool incomplete: remote ? remote.incomplete === true : false
   readonly property bool isDrive: remote ? String(remote.type) === "drive" : false
   readonly property var mount: (service && remoteName !== "") ? service.mountForRemote(remoteName) : null

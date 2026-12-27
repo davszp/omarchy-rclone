@@ -57,9 +57,24 @@ FIXTURE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "test", "fixtures", "onedrive-like.json")
 
 
-def fail(message):
-    print(json.dumps({"ok": False, "done": True, "state": "", "error": message}))
+def fail(message, untouched=False):
+    """`untouched`: nothing was created, so the caller must NOT clean up by name.
+    The cleanup is `abort`, which deletes — and the remote of that name is the
+    user's own, the very one this refusal is protecting."""
+    print(json.dumps({"ok": False, "done": True, "state": "", "error": message,
+                      "untouched": untouched}))
     return 0
+
+
+def refuse_taken(name):
+    """Fail if `name` is in use, or cannot be shown to be free. None means go on."""
+    names, error = existing_remote_names()
+    if error:
+        return fail(error, untouched=True)
+    if name in names:
+        return fail("remote %s already exists — pick another name, or "
+                    "reconnect it from its own menu" % name, untouched=True)
+    return None
 
 
 def normalise(payload, error):
@@ -147,7 +162,7 @@ def stdin_json():
 
 
 def existing_remote_names():
-    """Remote names in the config FILE — deliberately not the daemon's view.
+    """(names, error): remote names in the config FILE, not the daemon's view.
 
     A `config/create` that fails leaves the half-built remote in the daemon's
     IN-MEMORY config while never writing it to disk: measured, after a create
@@ -158,22 +173,25 @@ def existing_remote_names():
 
     Only the section NAMES are read, so no token or password is loaded.
 
-    Falls back to the daemon's view rather than to "nothing exists": a false
-    refusal costs the user a different name, while a false permit would let
+    Falls back to the daemon's view when the file cannot be read — including an
+    ENCRYPTED config, which opens fine and shows no sections at all — and to an
+    error when the daemon cannot say either. Never to "nothing exists": a false
+    refusal costs the user a retry, while a false permit would let
     `config create` silently discard a working remote's token.
     """
     paths, error = rcclient.call("config/paths", {})
     path = (paths or {}).get("config") if not error else None
     if path:
         try:
-            with open(path, encoding="utf-8") as handle:
-                return {line.strip()[1:-1].strip()
-                        for line in handle
-                        if line.strip().startswith("[") and line.strip().endswith("]")}
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                lines = [line.strip() for line in handle]
+            if not any(line.startswith("RCLONE_ENCRYPT_") for line in lines):
+                return {line[1:-1].strip() for line in lines
+                        if line.startswith("[") and line.endswith("]")}, ""
         except OSError:
             pass
     dump, error = rcclient.call("config/dump", {})
-    return set(dump) if not error and isinstance(dump, dict) else set()
+    return set(dump or {}), error
 
 
 def config_call(method, name, parameters=None, opt=None, backend=None):
@@ -225,8 +243,9 @@ def main(argv):
         # silently discards its token and every other setting — so starting a
         # flow on a name that already exists is destructive. Callers pick a free
         # name with Model.suggestRemoteName(); repairing one is `resume`.
-        if name in existing_remote_names():
-            return fail("remote %s already exists — use resume to reconfigure it" % name)
+        refused = refuse_taken(name)
+        if refused is not None:
+            return refused
         # Seeds: values the flow never asks for but the backend refuses to start
         # without (zoho stops at "Error: no region set"). On stdin with
         # everything else, because some are credentials.
@@ -258,9 +277,9 @@ def main(argv):
         # renaming would run `config create` over the first — which discards its
         # token and unmounts nothing, leaving a remote that looks configured and
         # cannot authenticate. Refusing costs one rename.
-        if name in existing_remote_names():
-            return fail("remote %s already exists — pick another name, or "
-                        "reconnect it from its own menu" % name)
+        refused = refuse_taken(name)
+        if refused is not None:
+            return refused
         parameters = stdin_json().get("parameters") or {}
         payload, error = config_call(
             "config/create", name, backend=backend,

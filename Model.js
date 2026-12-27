@@ -68,7 +68,8 @@ function formatBytes(bytes) {
   if (!isFinite(value) || value <= 0) return "0 B"
   var units = ["B", "KB", "MB", "GB", "TB", "PB"]
   var index = 0
-  while (value >= 1000 && index < units.length - 1) {
+  // 999.5, not 1000: anything above it is DISPLAYED as 1000, i.e. "1000 KB".
+  while (value >= 999.5 && index < units.length - 1) {
     value = value / 1000
     index++
   }
@@ -88,9 +89,11 @@ function formatEta(seconds) {
   if (seconds === null || seconds === undefined) return ""
   var value = Number(seconds)
   if (!isFinite(value) || value <= 0) return ""
-  if (value < 60) return Math.round(value) + "s"
+  // Round ONCE, up front. Rounding only the seconds part printed "1m 60s".
+  value = Math.max(1, Math.round(value))
+  if (value < 60) return value + "s"
   var minutes = Math.floor(value / 60)
-  if (minutes < 60) return minutes + "m " + Math.round(value % 60) + "s"
+  if (minutes < 60) return minutes + "m " + (value % 60) + "s"
   var hours = Math.floor(minutes / 60)
   if (hours < 24) return hours + "h " + (minutes % 60) + "m"
   return Math.floor(hours / 24) + "d " + (hours % 24) + "h"
@@ -550,17 +553,6 @@ var driveSetupSteps = [
 
 var driveCredentialsUrl = "https://console.cloud.google.com/apis/credentials"
 
-// The clouds offered as buttons behind "Add a remote", in rough order of how
-// commonly people have one. All verified present in `config/providers`.
-//
-// Google Drive is in the SAME grid as everything else rather than getting its
-// own row: it is one more cloud you might have, and singling it out made the
-// panel read as "Google Drive, and also some others". It just routes to the
-// wizard instead of the generic flow, because its setup needs console work
-// rclone cannot reach — see `wizard: true`.
-//
-// Anything not here still works through "Any other provider", which opens
-// `rclone config` for all 69 backends.
 // rclone's own Help stays the default wording, and that is deliberate: a
 // backend nobody anticipated must render with no work here. But a few of its
 // labels name an INTERNAL FIELD rather than the thing being chosen — zoho's
@@ -580,6 +572,17 @@ function stepLabel(step) {
   return String(step.help || "")
 }
 
+// The clouds offered as buttons behind "Add a remote", in rough order of how
+// commonly people have one. All verified present in `config/providers`.
+//
+// Google Drive is in the SAME grid as everything else rather than getting its
+// own row: it is one more cloud you might have, and singling it out made the
+// panel read as "Google Drive, and also some others". It just routes to the
+// wizard instead of the generic flow, because its setup needs console work
+// rclone cannot reach — see `wizard: true`.
+//
+// Anything not here still works through "Any other provider", which opens
+// `rclone config` for all the rest.
 var quickProviders = [
   { type: "drive",      label: "Google Drive", wizard: true },
   { type: "onedrive",   label: "OneDrive" },
@@ -588,10 +591,6 @@ var quickProviders = [
   { type: "pcloud",     label: "pCloud" },
   { type: "jottacloud", label: "Jottacloud" },
   { type: "yandex",     label: "Yandex Disk" },
-  // Zoho cannot START without a region — rclone exits "Error: no region set"
-  // before the state machine runs, so there is no step to answer it in. `seed`
-  // is asked by the panel first and passed to `rclone config create` as
-  // key=value. Any backend with the same shape can be added the same way.
   // `form: true` means "no interactive setup" — every option is plain
   // key=value, so these are created in ONE call from a generated form rather
   // than by walking rclone's state machine. See BackendForm.qml.
@@ -600,6 +599,10 @@ var quickProviders = [
   { type: "sftp",       label: "SFTP",         form: true },
   { type: "webdav",     label: "WebDAV",       form: true },
   { type: "ftp",        label: "FTP",          form: true },
+  // Zoho cannot START without a region — rclone exits "Error: no region set"
+  // before the state machine runs, so there is no step to answer it in. `seed`
+  // is asked by the panel first and sent along when the remote is
+  // created. Any backend with the same shape can be added the same way.
   { type: "zoho",       label: "Zoho WorkDrive", seed: {
       key: "region",
       prompt: "Which Zoho region? Use whichever domain you sign in at.",
@@ -617,17 +620,14 @@ var quickProviders = [
 
 // DELIBERATELY ABSENT, each verified by starting a real flow:
 //
-//   zoho, iclouddrive   rclone refuses to begin at all — "no region set",
-//                       "an Apple ID is required" — because they need a value
-//                       BEFORE the state machine starts.
-//   mega, protondrive,  the flow completes instantly asking nothing, which
-//   koofr               writes a remote with no credentials. Our panel would
-//                       report "connected" for something that cannot work.
+//   iclouddrive         rclone refuses to begin — "an Apple ID is required" — and
+//                       a `seed` offers fixed choices, not a text box.
+//   mega, protondrive,  the flow completes instantly asking nothing, which writes
+//   koofr               a remote with no credentials. `form: true` is probably all
+//                       they need; nobody has tried it against an account.
 //
-// All five need the key=value form for non-state-machine backends, which does
-// not exist yet; until it does they belong behind "Any other provider", where
-// `rclone config` collects their fields properly. Listing a button that cannot
-// finish is worse than not listing it.
+// Until then they belong behind "Any other provider". Listing a button that
+// cannot finish is worse than not listing it.
 
 // A remote name rclone will accept, derived from the backend type, made unique
 // against what already exists so a second OneDrive does not collide.
@@ -643,15 +643,6 @@ function suggestRemoteName(type, existingRemotes) {
   }
   return base + "_new"
 }
-
-// ---- Setup -----------------------------------------------------------------
-
-// Creates a Google Drive remote. The client SECRET arrives on stdin and is
-// never passed as an argument TO THIS SCRIPT — argv is readable by any process
-// via `ps`, stdin is not. It is then handed to rclone as an argument, so it is
-// exposed in rclone's own argv for that one sub-second call; rclone offers no
-// stdin input for config values (`--json` is argv too).
-// Same handling as the enterprise Wi-Fi passphrase in Omarchy's own shell.
 
 if (typeof module !== "undefined") {
   module.exports = {

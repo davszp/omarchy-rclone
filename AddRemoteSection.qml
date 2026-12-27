@@ -128,7 +128,7 @@ Column {
       ui: root.ui
       glyph: "󰆍"
       title: "Any other provider"
-      subtitle: "Opens rclone config in a terminal — all 69 backends"
+      subtitle: "Opens rclone config in a terminal — every backend it has"
       hasCursor: root.cursorActive && root.focusSection === "actions" && root.actionIndex === 1
       enabledAction: root.installed
       onTriggered: root.otherProviderRequested()

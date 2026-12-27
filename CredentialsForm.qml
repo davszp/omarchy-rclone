@@ -115,8 +115,8 @@ Column {
 
   Note {
     text: "rclone opens your browser to finish sign-in. The client secret is passed "
-        + "over stdin, so it never reaches this plugin's command line or your shell "
-        + "history. rclone itself does put it in its own arguments briefly while it runs."
+        + "to rclone privately: it never appears on a command line or in your shell "
+        + "history."
   }
 
   function submit() {

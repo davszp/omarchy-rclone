@@ -4,7 +4,9 @@ Your cloud drives in the bar: what's transferring, what's mounted, how much
 space is left — and adding a new provider without opening a terminal.
 
 Built for my own machine and verified against live Google Drive, Box, OneDrive,
-Dropbox and Zoho accounts on Omarchy 4.0 / rclone 1.75.
+Dropbox and Zoho accounts on Omarchy 4.0 / rclone 1.75; the automated tests pass on
+1.76. If you use OneDrive for Business or SharePoint, rclone says you need 1.76 or
+newer before April 1, 2027.
 
 <img src="preview.png" alt="The rclone panel mid-transfer: a copy job with progress, four files in flight with per-file speed and ETA, a bandwidth cap, and mounted drives with their storage" width="420">
 
@@ -67,13 +69,14 @@ something is transferring (2s).
 ## Development
 
 ```bash
-./check          # everything verifiable without a running shell — run this first
+./check --no-panel   # everything that needs no running shell — run this first
+./check              # plus the live panel, which opens on your desktop
 ```
 
 That covers the pure logic, the Python helpers, shell syntax, the manifest, that
 every icon exists in the font, and that nothing in the plugin has lost its last
 caller. It also runs the add → mount → remove lifecycle against a throwaway
-rclone daemon, and drives the *live* panel over IPC — the only way to test QML
+rclone daemon, and `./check` also drives the *live* panel over IPC — the only way to test QML
 that imports Omarchy's own components. The last two skip themselves when there is
 no rclone or no running shell, and a skip is not a pass.
 
@@ -96,7 +99,7 @@ traps found on the way.
 
 ## Not done yet
 
-- **Most of rclone's 69 backends** — thirteen are in the grid; the rest go
+- **Most of rclone's 70-odd backends** — thirteen are in the grid; the rest go
   through the terminal.
 - **Encrypted remotes (`crypt`)** — wraps an existing remote, so it needs a
   different form than "pick a provider and sign in".

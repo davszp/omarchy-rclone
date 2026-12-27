@@ -16,7 +16,7 @@ from pathlib import Path
 
 # MUST come before importing status: the plugin directory is watched by the
 # shell, and a __pycache__ written there triggers a plugin reload, which knocks
-# the widget's IpcHandler out of registration (see README gotchas 9 and 10).
+# the widget's IpcHandler out of registration (see NOTES.md, gotcha 10).
 # Running the tests must not disturb the running widget.
 sys.dont_write_bytecode = True
 
@@ -260,6 +260,33 @@ rows = status.pending_uploads(
     QueueClient({"x:": {"queue": "not a list"}}), [{"fs": "x:", "mountPoint": "/x"}])
 eq(rows[0]["pendingCount"], 0, "a malformed queue does not raise")
 
+
+# pending_for() is what the unmount guard believes, and it unmounts on 0.
+class GuardClient:
+    def __init__(self, mounts, queue, error=""):
+        self.mounts, self.queue, self.error, self._fail = mounts, queue, "", error
+
+    def rc(self, method, params=None, timeout=None):
+        if method == "mount/listmounts":
+            return self.mounts
+        self.error = self._fail
+        return self.queue
+
+
+LIVE = {"mountPoints": [{"Fs": "g:", "MountPoint": "/g"}]}
+eq(status.pending_for(GuardClient(LIVE, {"queue": [{"size": 1}]}), "/g"), 1, "queued writes are counted")
+eq(status.pending_for(GuardClient(LIVE, None), "/g"), 0, "a mount with no cache has nothing queued")
+eq(status.pending_for(GuardClient(LIVE, None, "timed out"), "/g"), None, "a failed queue query is unknown, NOT 0")
+eq(status.pending_for(GuardClient(None, None), "/g"), None, "an unreachable daemon is unknown, NOT 0")
+
+# ---- files that are not even text -------------------------------------------
+garbage = Path(tempfile.mkstemp()[1])
+garbage.write_bytes(b"\xff\xfe[")
+eq(status.read_automounts(garbage), [], "undecodable automounts do not raise")
+eq(status.read_suppressed(garbage), [], "undecodable suppressions do not raise")
+eq(status.rcclient.read_env(garbage), {}, "an undecodable env file does not raise")
+os.unlink(garbage)
+
 # mount/listmounts reports a rewritten fs ("gdrive{YRXYK}:") that rclone REFUSES
 # as input — "config name contains invalid characters". Pinning that produced a
 # login mount that could never be restored, silently. requestedFs carries what
@@ -340,6 +367,12 @@ eq(rcclient.address_of({"RCLONE_RC_ADDR": "127.0.0.1:5572"}),
 eq(rcclient.address_of({"RCLONE_RC_ADDR": "http://127.0.0.1:5572/"}),
    ("tcp", "127.0.0.1", 5572), "so does an http:// url")
 eq(rcclient.address_of({})[0], "unix", "the default is a socket, not a port")
+for addr, want in (("localhost", ("tcp", "localhost", 5572)),
+                   ("[::1]:5573", ("tcp", "::1", 5573)),
+                   ("[::1]", ("tcp", "::1", 5572)),
+                   ("http://h:5573/base", ("tcp", "h", 5573)),
+                   ("h:nope", ("tcp", "h", 5572))):
+    eq(rcclient.address_of({"RCLONE_RC_ADDR": addr}), want, "hand-written address %s" % addr)
 eq(rcclient.url_for({"RCLONE_RC_ADDR": "unix:///tmp/x.sock"}), "/tmp/x.sock",
    "the displayed address is the socket path")
 eq(rcclient.url_for({"RCLONE_RC_ADDR": "127.0.0.1:5572"}), "http://127.0.0.1:5572/",

@@ -7,7 +7,7 @@ import "Model.js" as Model
 // Guided setup for Google Drive — the one provider that forces you to create an
 // OAuth client of your own, because rclone's shared credentials are being
 // retired during 2026 and are capped at 10 req/s across every rclone user.
-// Other providers do not need this and go through `rclone config` instead.
+// Other providers do not need this: see ProviderFlow and BackendForm.
 //
 // Layout only. The console walk-through is data in Model.js (and tested there);
 // the steps, cards and credential fields are their own components.

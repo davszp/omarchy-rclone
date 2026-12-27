@@ -116,7 +116,7 @@ def read_automounts(path=None):
     try:
         with path.open("r", encoding="utf-8") as handle:
             parsed = json.load(handle)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):  # ValueError covers bad JSON and bad UTF-8
         return []
     if not isinstance(parsed, list):
         return []
@@ -345,7 +345,7 @@ def read_suppressed(path=None):
     try:
         with path.open("r", encoding="utf-8") as handle:
             rows = json.load(handle)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return []
     return [str(r) for r in rows] if isinstance(rows, list) else []
 
@@ -354,7 +354,7 @@ def read_mount_fs():
     try:
         with MOUNTFS_FILE.open("r", encoding="utf-8") as handle:
             data = json.load(handle)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -579,8 +579,26 @@ def provider_schema_mode(argv):
     print(json.dumps(provider_fields(payload, backend)))
 
 
+def pending_for(client, target):
+    """Queued uploads for one mount point, or None when that is NOT KNOWN.
+
+    The caller unmounts on 0, so a query that failed must not look like an empty
+    queue. A daemon that is up but too busy to answer in time used to read as
+    "nothing to lose", which is backwards: that is when uploads are in flight.
+    """
+    mounts = client.rc("mount/listmounts")
+    if mounts is None:
+        return None
+    rows = [r for r in mount_rows(mounts) if r["mountPoint"] == target]
+    # client.error, because an idle queue and a failed call both come back empty.
+    pending_uploads(client, rows)
+    if client.error:
+        return None
+    return sum(r["pendingCount"] for r in rows)
+
+
 def pending_mode(argv):
-    """`status.py --pending <mountpoint>` -> prints the queued-upload count.
+    """`status.py --pending <mountpoint>` -> the queued-upload count, or "unknown".
 
     Exists so the shell helper does not re-implement the lookup: the bash
     version silently returned 0 (its errors were swallowed by a `|| echo 0`
@@ -590,23 +608,12 @@ def pending_mode(argv):
     try:
         target = argv[argv.index("--pending") + 1]
     except (ValueError, IndexError):
-        print(0)
+        print("unknown")
         return
-    binary = shutil.which("rclone")
-    if binary is None:
-        print(0)
-        return
-    client = Rclone(binary, read_env_file(ENV_FILE) if ENV_FILE.exists() else {})
-    mounts = client.rc("mount/listmounts")
-    if mounts is None:
-        print(0)
-        return
-    rows = pending_uploads(client, mount_rows(mounts, read_mount_fs()))
-    for row in rows:
-        if row["mountPoint"] == target:
-            print(row["pendingCount"])
-            return
-    print(0)
+    # No check for the rclone binary: only the daemon is asked, and it may well
+    # outlive the binary (a package upgrade in progress).
+    count = pending_for(Rclone("rclone", read_env_file(ENV_FILE)), target)
+    print("unknown" if count is None else count)
 
 
 def main():

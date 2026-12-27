@@ -58,7 +58,7 @@ def read_env(path=ENV_FILE):
     """The KEY=value file the rclone-rcd unit and this plugin share."""
     values = {}
     try:
-        with Path(path).open("r", encoding="utf-8") as handle:
+        with Path(path).open("r", encoding="utf-8", errors="replace") as handle:
             for line in handle:
                 line = line.strip()
                 if not line or line.startswith("#") or "=" not in line:
@@ -80,14 +80,22 @@ def address_of(env):
                 return ("unix", "/" + rest.lstrip("/"))
             addr = rest.rstrip("/")
             break
-    host, _, port = addr.rpartition(":")
-    return ("tcp", host or "127.0.0.1", int(port or 5572))
+    # Hand-edited, so it must not be able to crash every poll: a missing port, a
+    # path (`http://host:5572/base`) and a bracketed IPv6 host are all tolerated.
+    addr = addr.split("/")[0]
+    host, colon, port = addr.rpartition(":")
+    if not colon or addr.endswith("]"):
+        host, port = addr, ""
+    return ("tcp", host.strip("[]") or "127.0.0.1", int(port) if port.isdecimal() else 5572)
 
 
 def url_for(env):
     """A human-readable address for the panel to show."""
     target = address_of(env)
-    return target[1] if target[0] == "unix" else "http://%s:%d/" % (target[1], target[2])
+    if target[0] == "unix":
+        return target[1]
+    host = "[%s]" % target[1] if ":" in target[1] else target[1]
+    return "http://%s:%d/" % (host, target[2])
 
 
 class _UnixConnection(http.client.HTTPConnection):
@@ -187,7 +195,8 @@ def call(method, params=None, timeout=DEFAULT_TIMEOUT, env=None):
         return None, "rclone rcd is not running"
     except (socket.timeout, TimeoutError):
         return None, "rclone rcd did not answer in %ss" % timeout
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:
+        # HTTPException: something that is not rclone answered on that address.
         return None, _scrub(str(exc), params)[:200]
     finally:
         connection.close()

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Everything that can be verified without a running shell. Run before committing.
+# Every check there is. Run before committing.
+#
+# The last one drives the LIVE panel: it opens and closes on your desktop, and it
+# tests the INSTALLED copy of the plugin. ./check --no-panel leaves it out.
 #
 #   ./check
 #
@@ -8,14 +11,16 @@
 #     omarchy restart shell && omarchy-shell io.github.davidszp.omarchy-rclone status
 # and watch `journalctl --user -f | grep omarchy-shell` while opening the panel.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 
 fails=0
 step() {
   printf '  %-28s' "$1"
   shift
   if output=$("$@" 2>&1); then
-    echo "ok"
+    # A skip is not a pass, and used to print as one.
+    skipped="$(grep -m1 -o '(skipped: .*' <<<"$output")"
+    echo "ok${skipped:+  $skipped}"
   else
     echo "FAIL"
     echo "$output" | sed 's/^/      /'
@@ -29,7 +34,7 @@ step "status tests (py)" python3 test/status-test.py
 # NOT `python3 -m py_compile`: it writes __pycache__ into this directory, the
 # shell watches this directory for plugin changes, and each write (plus the
 # cleanup afterwards) fires a reload. Running the tests would then knock the
-# widget's IpcHandler out of registration — see gotcha 9. ast.parse touches
+# widget's IpcHandler out of registration — see gotcha 10. ast.parse touches
 # nothing on disk.
 step "status.py syntax" python3 -c "import ast,sys; ast.parse(open('status.py').read())"
 # Both are Python without a .py name, so nothing else here would catch a syntax
@@ -54,7 +59,7 @@ step "dead code" python3 ./test/dead-code.py
 # daemon and our bookkeeping, where no unit test could reach it.
 step "remote lifecycle" ./test/remote-lifecycle-test.sh
 # Drives the LIVE widget over IPC; skips cleanly when no shell is running.
-step "panel behaviour" ./test/panel-test.sh
+[ "${1:-}" = "--no-panel" ] || step "panel behaviour" ./test/panel-test.sh
 
 echo
 if [ "$fails" -eq 0 ]; then

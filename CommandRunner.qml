@@ -5,10 +5,8 @@ import Quickshell.Io
 // collect output, keep the last meaningful line of an error, and report
 // success/failure as signals instead of duplicating an onExited block per call.
 //
-// Output is accumulated from a SplitParser rather than a StdioCollector so the
-// same component serves both users: callers that want the whole payload at the
-// end (`succeeded`) and callers that must react mid-run (`line`) — which the
-// OAuth flow needs, because rclone may print an auth URL and then keep running.
+// Output from both streams goes into one buffer, in order, so a failure can show
+// the last line whichever stream it came from.
 Process {
   id: root
 
@@ -22,7 +20,6 @@ Process {
 
   signal succeeded(string output)
   signal failed(string message)
-  signal line(string text)
 
   // A plain string, NOT a var array. Pushing onto a `property var` array mutates
   // it in place, which emits no change signal, so anything bound to it keeps the
@@ -53,7 +50,6 @@ Process {
   function _note(data) {
     var text = String(data === undefined || data === null ? "" : data)
     _buffer = _buffer === "" ? text : _buffer + "\n" + text
-    line(text)
   }
 
   running: false

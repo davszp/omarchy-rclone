@@ -146,7 +146,12 @@ sleep 1
 fusermount3 -u "$WORK/mnt2" 2>/dev/null
 sleep 0.5
 eq "$(mountpoint -q "$WORK/mnt2" && echo mounted || echo no)" "no" "the kernel mount is gone"
-eq "$(vfses)" "disk2:$WORK/data" "but the daemon still holds the filesystem"
+# rclone up to 1.75 leaks the filesystem here; 1.76 fixed it. Either is fine, and
+# the rest of this section holds for both.
+case "$(vfses)" in
+  "") echo "     (this rclone cleans up after a forced unmount)" ;;
+  *) eq "$(vfses)" "disk2:$WORK/data" "but the daemon still holds the filesystem" ;;
+esac
 eq "$(rc mount/listmounts | python3 -c 'import json,sys;print(len(json.load(sys.stdin).get("mountPoints") or []))')" \
    "0" "and mount/listmounts can no longer see it, so nothing can unmount it by name"
 
@@ -250,6 +255,58 @@ eq "$(rclone config dump | python3 -c 'import json,sys;print(json.load(sys.stdin
    "local" "and the existing remote is untouched"
 rclone config delete precious >/dev/null 2>&1
 
+# The panel cleans up after a failed setup by deleting that name. It must be told
+# not to when the refusal was BECAUSE the name is somebody else's.
+rclone config create precious local >/dev/null 2>&1
+eq "$(printf '{}' | "$PLUGIN_DIR/rclone-config" start precious local \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin).get("untouched"))')" \
+   "True" "a refusal says it created nothing, so nothing gets cleaned up"
+rclone config delete precious >/dev/null 2>&1
+
+echo "  -- a preview never writes, and an unknown option never runs"
+mkdir -p "$WORK/msrc" "$WORK/mdst"
+echo a > "$WORK/msrc/a"; echo keep > "$WORK/mdst/only-here"
+"$PLUGIN_DIR/rclone-rc" mirror "$WORK/msrc" "$WORK/mdst" --dry-run >/dev/null 2>&1
+eq "$?" "1" "mirror refuses an option it does not know"
+"$PLUGIN_DIR/rclone-rc" mirror "$WORK/msrc" "$WORK/mdst" dry >/dev/null 2>&1
+"$PLUGIN_DIR/rclone-rc" bisync "$WORK/msrc" "$WORK/mdst" resync,dry >/dev/null 2>&1
+sleep 2
+eq "$(ls "$WORK/mdst")" "only-here" "neither that nor a dry run touched the destination"
+eq "$(ls "$WORK/msrc")" "a" "nor the source"
+
+echo "  -- mounting twice at once, and unmounting with writes queued"
+"$PLUGIN_DIR/rclone-rc" mount "$WORK/data" "$WORK/mnt" >/dev/null 2>&1 & one=$!
+"$PLUGIN_DIR/rclone-rc" mount "$WORK/data" "$WORK/mnt" >/dev/null 2>&1 & two=$!
+wait "$one"; a=$?; wait "$two"; b=$?
+eq "$a$b" "00" "two widget instances restoring one mount both succeed"
+eq "$(grep -c 'already mounted' "$WORK/rcd.log")" "0" "and the daemon logs no error for it"
+echo queued > "$WORK/mnt/queued.txt"
+"$PLUGIN_DIR/rclone-rc" unmount "" "$WORK/mnt" >/dev/null 2>&1
+eq "$?" "2" "a write still queued refuses the unmount"
+kill -STOP "$DAEMON_PID"
+eq "$(python3 -B "$PLUGIN_DIR/status.py" --pending "$WORK/mnt")" "unknown" \
+   "a daemon that does not answer is unknown, not empty"
+kill -CONT "$DAEMON_PID"
+"$PLUGIN_DIR/rclone-rc" unmount "" "$WORK/mnt" force >/dev/null 2>&1
+eq "$(mountpoint -q "$WORK/mnt" && echo mounted || echo no)" "no" "force still unmounts"
+
+echo "  -- the state files"
+state() { python3 -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1]))))' "$HOME/.config/rclone/omarchy-$1.json"; }
+"$PLUGIN_DIR/rclone-rc" pin "g,x=1:" "/m/a b" >/dev/null
+"$PLUGIN_DIR/rclone-rc" pin "gg:" /m/gg >/dev/null
+"$PLUGIN_DIR/rclone-rc" pin "g:" "/m/a b" >/dev/null
+"$PLUGIN_DIR/rclone-rc" repin "g:" /m/new "/m/a b" >/dev/null
+eq "$(state automounts)" '[{"fs": "gg:", "mountPoint": "/m/gg"}, {"fs": "g:", "mountPoint": "/m/new"}]' \
+   "pin replaces by folder and repin moves one"
+"$PLUGIN_DIR/rclone-rc" remove-remote g >/dev/null 2>&1
+eq "$(state automounts)" '[{"fs": "gg:", "mountPoint": "/m/gg"}]' "removing g drops its pin and leaves gg's"
+"$PLUGIN_DIR/rclone-rc" unpin "" /m/gg >/dev/null
+eq "$(state automounts)" '[]' "unpin empties the list"
+"$PLUGIN_DIR/rclone-rc" suppress "" /m/a >/dev/null; "$PLUGIN_DIR/rclone-rc" suppress "" /m/a >/dev/null
+eq "$(state suppressed)" '["/m/a"]' "suppressing twice records it once"
+"$PLUGIN_DIR/rclone-rc" unsuppress "" /m/a >/dev/null
+eq "$(state suppressed)" '[]' "and it can be undone"
+
 echo "  -- only the plugin's own jobs are reported"
 # The writer (rclone-rc) and the reader (status.py job_rows) have to agree on the
 # group prefix, in two languages. status-test.py asserts the literals match; this
@@ -284,6 +341,10 @@ eq "$(printf '%s' "$rows" | python3 -c 'import json,sys
 rows=json.load(sys.stdin)
 print(all(r["group"].startswith("omarchy-rclone/") for r in rows))')"    "True" "and every reported job is one of ours — no rc-call jobs leak in"
 "$PLUGIN_DIR/rclone-rc" stop-all >/dev/null 2>&1
+recent() { rc core/transferred | grep -c '"name"'; }
+eq "$([ "$(recent)" -gt 0 ] && echo some || echo none)" "some" "the finished copy is listed as recent"
+"$PLUGIN_DIR/rclone-rc" clear-recents >/dev/null 2>&1
+eq "$(recent)" "0" "and clearing works straight away, not once the job expires"
 
 echo "  -- reaping never touches a real remote"
 rclone config create keeper local >/dev/null 2>&1

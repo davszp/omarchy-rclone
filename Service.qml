@@ -74,12 +74,9 @@ Item {
   // What the panel's status line should show — "" for nothing, and a message the
   // user has no time to read counts as nothing.
   //
-  // The status line is a ROW in the panel's column, so showing one grows the panel
-  // and clearing it shrinks it back. Unmounting finishes in well under a second,
-  // so "Unmounting…" appeared and vanished and the whole list visibly jumped down
-  // and up again. Transient notes are therefore held back briefly: anything that
-  // finishes inside the delay says nothing at all, which is right — the row
-  // leaving the list is the feedback.
+  // Transient notes are held back briefly (actionStatusDelay), so an action that
+  // finishes at once says nothing: the row changing is the feedback. The status
+  // area has a fixed height, so a message never moves the panel (NOTES gotcha 15).
   //
   // Errors are never delayed. They persist rather than flicker, and they are the
   // case where the user actually needs the words.
@@ -177,11 +174,8 @@ Item {
 
   // Expensive: one network round-trip PER REMOTE. Only ever from an explicit
   // user action, never from a timer.
-  // `announce` false for a probe the user did not ask for. The status line is a
-  // row in the panel's column — the same pattern the first-party Dropbox and
-  // Tailscale panels use — so a message pushes the whole list down and lets it
-  // spring back. Worth it for something the user just clicked; not worth it for
-  // work that starts on its own the moment the panel opens.
+  // `announce` false for a probe the user did not ask for: work that starts on
+  // its own the moment the panel opens is not news.
   //
   // The probe button being disabled (`probing`) and each row's own result are the
   // feedback for the automatic case.
@@ -278,7 +272,7 @@ Item {
       lastError = message
       _errorAtMs = Date.now()
       actionStatus = message
-      // Straight to visible: an error is not a flicker risk and is worth a jump.
+      // Straight to visible: an error is not a flicker risk.
       _actionStatusDue = true
       actionStatusDelay.stop()
     } else {
@@ -343,12 +337,8 @@ Item {
 
   property double _lastProbeMs: 0
 
-  // Deletes a remote from rclone.conf. Only ever offered for a half-made one
-  // (no `type`), which cannot be repaired — `rclone config update` has nothing
-  // to work from. Callers must confirm first; this asks nothing.
-  //
-  // Runs `rclone` directly rather than through the daemon: the rc API has no
-  // config-delete, and a typeless section is invisible to it anyway.
+  // Deletes a remote from rclone.conf. Callers must confirm first; this asks
+  // nothing.
   function removeRemote(name) {
     if (!name) return
     // Via rclone-rc, not `rclone config delete` directly: a live mount has to
@@ -407,10 +397,9 @@ Item {
   signal remoteCreated(string name)
 
   // rclone normally opens the browser itself; if it only tells us the URL we
-  // open it. Same fallback as the first-party Dropbox plugin. Fed from two
-  // places: the Drive wrapper's output, and ConfigFlow's oauthstatus poll (the
-  // provider flows run their handshake inside the daemon, whose output we never
-  // see). The guard makes it open-once per flow, not once per session.
+  // open it. Same fallback as the first-party Dropbox plugin. Fed by the
+  // config/oauthstatus poll below, because the handshake runs inside the daemon,
+  // whose output we never see. Open-once per flow, not once per session.
   function openAuthUrlIn(text) {
     if (_authUrlOpened) return
     var match = String(text || "").match(/https?:\/\/\S*(accounts\.google\.com|127\.0\.0\.1:53682)\S*/)
@@ -426,9 +415,9 @@ Item {
     report("Copied " + (label || "text"), false)
   }
 
-  // Drives any backend that needs more than a one-shot create. Non-OAuth
-  // backends finish on the first call (measured: every one of s3, b2, webdav,
-  // sftp, crypt returns done immediately), so this loop only really runs for
+  // Any backend but Drive. Non-OAuth ones finish on the first call (measured: s3,
+  // b2, webdav, sftp and crypt all return done immediately); OAuth ones ask.
+  //
   // Reset the open-once guard per flow, or a second setup in the same session
   // would never get its browser opened.
   function startProviderFlow(name, type, seeds) {
@@ -461,9 +450,6 @@ Item {
     return false
   }
 
-  // The login-mount entry for a remote, if it has one. Lets the mount switch
-  // turn a remote back on without asking where — the pin already records the
-  // folder and the durable fs.
   function suppressedPaths() { return suppressed }
 
   // Every configured backend type, so an icon can be made distinct against the
@@ -474,6 +460,9 @@ Item {
     return out
   }
 
+  // The login-mount entry for a remote, if it has one. Lets the mount switch
+  // turn a remote back on without asking where — the pin already records the
+  // folder and the durable fs.
   function pinnedSpecFor(name) {
     for (var i = 0; i < autoMounts.length; i++) {
       var spec = autoMounts[i]
@@ -609,11 +598,6 @@ Item {
     report(enabled ? "Will mount at login" : "Removed from login mounts", false)
   }
 
-  // xdg-open, not a hardcoded file manager: this plugin is meant to run on
-  // other people's machines, and nautilus is not a safe assumption.
-  // Empties the RECENT list. The daemon is the only store — rclone keeps
-  // finished transfers in memory per stats group and there is no file to edit,
-  // so this genuinely discards them rather than hiding them from the panel.
   // ---- Everything, at once --------------------------------------------------
   // Deliberately NOT called "pause": rclone cannot resume a stopped job. Picking
   // the work back up means re-running it, which is cheap only because copy skips
@@ -648,6 +632,9 @@ Item {
     return total
   }
 
+  // Empties the RECENT list. The daemon is the only store — rclone keeps
+  // finished transfers in memory per stats group and there is no file to edit,
+  // so this genuinely discards them rather than hiding them from the panel.
   function clearRecents() {
     if (!rcRunning) { report("The rclone daemon is not running", true); return "daemon down" }
     // A shared runner, so a refusal here means something else is mid-flight.
@@ -659,6 +646,8 @@ Item {
     return "ok"
   }
 
+  // xdg-open, not a hardcoded file manager: this plugin is meant to run on
+  // other people's machines, and nautilus is not a safe assumption.
   function openMount(mount) {
     if (!mount || !mount.mountPoint) return
     Quickshell.execDetached(["uwsm-app", "--", "xdg-open", String(mount.mountPoint)])
