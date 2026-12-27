@@ -122,6 +122,23 @@ wait_for_daemon() {
   return 1
 }
 
+# A daemon that dies while a file is open leaves its kernel FUSE mount behind.
+# The replacement daemon cannot see it in mount/listmounts, and every access,
+# mkdir included, fails with "Transport endpoint is not connected" — so the drive
+# could never be mounted there again. Detach only that unmistakable case: a
+# healthy mount owned outside this daemon is left alone.
+detach_stale_mount() { # detach_stale_mount <mountpoint>
+  [ "$(findmnt -rn -M "$1" -o FSTYPE 2>/dev/null | tail -1)" = "fuse.rclone" ] || return 0
+  python3 -c 'import errno, os, sys
+try: os.stat(sys.argv[1])
+except OSError as e: sys.exit(e.errno != errno.ENOTCONN)
+sys.exit(1)' "$1" || return 0
+  fusermount3 -uz "$1" 2>/dev/null || fusermount -uz "$1" 2>/dev/null || {
+    echo "could not detach the dead mount at $1" >&2
+    return 1
+  }
+}
+
 # How many writes have NOT yet reached the provider for this mount point?
 #
 # With --vfs-cache-mode full a write lands in the local cache first. The forced
@@ -359,6 +376,7 @@ do_mount() { # do_mount <fs> <mountpoint>
     exec {lock}>&-
     return 0
   fi
+  detach_stale_mount "$2"
   mkdir -p "$2"
   rc mount/mount fs="$1" mountPoint="$2" vfsOpt='{
     "CacheMode": "full",

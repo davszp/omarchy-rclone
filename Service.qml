@@ -44,6 +44,19 @@ Item {
   property int runningJobs: 0
   property var jobs: []
   property string bwLimit: "off"
+  // Bytes/sec in flight right now, and the busiest sample this session — the
+  // meter's scale when no cap is set. Peak lives here, not in the row, so it
+  // survives the panel closing.
+  readonly property real liveRate: Model.liveRate(root)
+  property real peakRate: 0
+  onLiveRateChanged: if (liveRate > peakRate) peakRate = liveRate
+  // The last few dozen polls of liveRate, oldest first — the hero's throughput
+  // trace. Kept here rather than in the hero so it survives the panel closing,
+  // and appended once per POLL rather than per change, so an idle stretch is a
+  // flat line rather than a gap in time. Samples are polls, not seconds: the
+  // trace runs at 2s spacing while transferring and 30s while idle.
+  property var rateHistory: []
+  readonly property int rateHistoryLength: 48
   property var probes: ({})
 
   // ---- Provider config flow ------------------------------------------------
@@ -247,6 +260,8 @@ Item {
     autoMounts = parsed.autoMounts
     stats = parsed.stats
     transferring = parsed.transferring
+    // After `transferring` lands, so liveRate is this poll's figure.
+    rateHistory = Model.rateHistoryPush(rateHistory, liveRate, rateHistoryLength)
     transferred = parsed.transferred
     runningJobs = Number(parsed.runningJobs || 0)
     jobs = parsed.jobs

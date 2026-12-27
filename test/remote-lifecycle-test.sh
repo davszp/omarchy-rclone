@@ -127,6 +127,10 @@ eq "$(mountpoint -q "$WORK/mnt" && echo mounted || echo no)" "mounted" "the remo
 eq "$(cat "$WORK/mnt/file.txt" 2>/dev/null)" "hello" "the mount serves its files"
 eq "$(vfses)" "disk:$WORK/data" "the daemon holds one filesystem for it"
 
+echo "  -- mounting the same path again is idempotent"
+"$PLUGIN_DIR/rclone-rc" mount "disk:$WORK/data" "$WORK/mnt" >/dev/null 2>&1
+eq "$(vfses)" "disk:$WORK/data" "a second plugin instance does not create a duplicate mount"
+
 echo "  -- delete it"
 out="$("$PLUGIN_DIR/rclone-rc" remove-remote disk 2>&1)"
 eq "$(echo "$out" | tail -1)" '{"ok":true,"removed":"disk"}' "remove-remote reports success"
@@ -265,8 +269,8 @@ rclone config delete precious >/dev/null 2>&1
 # not to when the refusal was BECAUSE the name is somebody else's.
 rclone config create precious local >/dev/null 2>&1
 eq "$(printf '{}' | "$PLUGIN_DIR/rclone-config" start precious local \
-    | python3 -c 'import json,sys;print(json.load(sys.stdin).get("untouched"))')" \
-   "True" "a refusal says it created nothing, so nothing gets cleaned up"
+    | python3 -c 'import json,sys;print(json.load(sys.stdin).get("cleanup"))')" \
+   "False" "a refusal does not ask for cleanup, which would delete that remote"
 rclone config delete precious >/dev/null 2>&1
 
 echo "  -- a preview never writes, and an unknown option never runs"
@@ -295,6 +299,20 @@ eq "$(python3 -B "$PLUGIN_DIR/status.py" --pending "$WORK/mnt")" "unknown" \
 kill -CONT "$DAEMON_PID"
 "$PLUGIN_DIR/rclone-rc" unmount "" "$WORK/mnt" force >/dev/null 2>&1
 eq "$(mountpoint -q "$WORK/mnt" && echo mounted || echo no)" "no" "force still unmounts"
+
+echo "  -- a daemon that dies with a file open does not lose the folder for ever"
+"$PLUGIN_DIR/rclone-rc" mount "$WORK/data" "$WORK/mnt" >/dev/null 2>&1; sleep 0.5
+exec 7<"$WORK/mnt/file.txt"
+kill -9 "$DAEMON_PID"; wait "$DAEMON_PID" 2>/dev/null
+rm -f "$SOCK"
+rclone rcd --rc-addr "unix://$SOCK" --rc-no-auth \
+  --log-file "$WORK/rcd.log" --log-level INFO >/dev/null 2>&1 &
+DAEMON_PID=$!
+sleep 1
+"$PLUGIN_DIR/rclone-rc" mount "$WORK/data" "$WORK/mnt" >/dev/null 2>&1
+eq "$(cat "$WORK/mnt/file.txt" 2>/dev/null)" "hello" "the dead mount is detached and mounted again"
+exec 7<&-
+"$PLUGIN_DIR/rclone-rc" unmount "" "$WORK/mnt" force >/dev/null 2>&1
 
 echo "  -- the state files"
 state() { python3 -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1]))))' "$HOME/.config/rclone/omarchy-$1.json"; }

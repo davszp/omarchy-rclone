@@ -31,6 +31,9 @@ Column {
   // file rows and Tailscale puts its several copy actions behind a menu. A row
   // should read as state, not as a control surface.
   property bool expanded: false
+  // The panel's sizzle switch, gated on it being open: the quota ring's glow
+  // breathes only while someone is looking.
+  property bool animate: true
 
   readonly property string remoteName: remote ? String(remote.name) : ""
   // A `type` and nothing else in the config: setup was abandoned before it asked
@@ -117,11 +120,18 @@ Column {
       anchors.rightMargin: Style.space(10)
       spacing: Style.space(8)
 
-      ProviderIcon {
-        type: root.remote ? String(root.remote.type) : ""
+      // The provider mark inside its storage ring. The same probe the subtitle
+      // reads, drawn as a sweep so a nearly-full drive is visible before the
+      // words are; a mounted row breathes, one with writes at risk throbs.
+      QuotaHalo {
+        providerType: root.remote ? String(root.remote.type) : ""
         siblingTypes: root.service ? root.service.remoteTypes() : []
-        iconSize: Style.font.icon
-        color: root.ui ? root.ui.foreground : Color.foreground
+        probe: (root.service && root.remoteName !== "") ? root.service.probes[root.remoteName] : null
+        mounted: root.mount !== null
+        alert: root.pending > 0 || root.needsReauth
+        animate: root.animate
+        accent: Color.accent
+        foreground: root.ui ? root.ui.foreground : Color.foreground
         Layout.alignment: Qt.AlignVCenter
       }
 

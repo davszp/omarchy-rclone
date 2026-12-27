@@ -130,7 +130,7 @@ function statusText(status) {
   if (!status.rcRunning) return status.rcError || "rclone rcd is not running"
   var active = status.transferring.length
   if (active > 0) {
-    var speed = formatSpeed(status.stats.speed)
+    var speed = formatSpeed(liveRate(status))
     return active + (active === 1 ? " transfer" : " transfers") + (speed ? " · " + speed : "")
   }
   // A job that is listing or checking moves no bytes yet, so it would otherwise
@@ -462,6 +462,54 @@ var bwPresets = [
   { label: "10M", rate: "10M" }
 ]
 
+// Bytes/sec rclone is moving RIGHT NOW: the sum of every in-flight file's
+// speed. Not `stats.speed` — that is a lifetime average for the daemon, so
+// after a night of idling it reads a few KB/s while a transfer is flat out.
+function liveRate(status) {
+  var rows = (status && status.transferring) || []
+  var total = 0
+  for (var i = 0; i < rows.length; i++) total += Number(rows[i].speed || 0)
+  return isFinite(total) && total > 0 ? total : 0
+}
+
+// An rclone rate string ("5M", "5Mi", "1.5G", "512k", "off") in bytes/sec, or
+// 0 when there is no cap. rclone reads a bare number as bytes and reports back
+// in BINARY units, so both suffix forms are the same power of 1024 here.
+function bwLimitBytes(rate) {
+  var text = String(rate || "").trim()
+  if (text === "" || text.toLowerCase() === "off") return 0
+  // "10M:1M" is an up:down pair — meter against the larger side.
+  if (text.indexOf(":") >= 0) {
+    var parts = text.split(":")
+    return Math.max(bwLimitBytes(parts[0]), bwLimitBytes(parts[1]))
+  }
+  var m = /^([0-9]*\.?[0-9]+)\s*([kKmMgGtTpP]?)i?[bB]?$/.exec(text)
+  if (!m) return 0
+  var exp = { "": 0, k: 1, m: 2, g: 3, t: 4, p: 5 }[m[2].toLowerCase()]
+  return Number(m[1]) * Math.pow(1024, exp)
+}
+
+// How full the meter is, 0..1. Against the cap when there is one (so a full
+// bar means "you are saturating your own limit"); otherwise against the
+// busiest moment seen this session, so idle reads empty and the peak reads full.
+function bwMeterFraction(rate, limitBytes, peak) {
+  var value = Number(rate || 0)
+  if (!(value > 0)) return 0
+  var scale = Number(limitBytes || 0) > 0 ? Number(limitBytes) : Number(peak || 0)
+  if (!(scale > 0)) return 1
+  return Math.max(0, Math.min(1, value / scale))
+}
+
+// The line under the meter. Always says something, so the row does not jump
+// when a transfer starts.
+function bwMeterText(rate, limitBytes) {
+  var speed = formatSpeed(rate)
+  if (speed === "") return "idle"
+  var limit = Number(limitBytes || 0)
+  if (limit > 0) return speed + " of " + formatBytes(limit) + "/s cap"
+  return speed + " in use"
+}
+
 // Does a bandwidth preset match what rclone currently reports?
 //
 // rclone answers in BINARY units, so a "5M" request reads back as "5Mi". A
@@ -474,6 +522,98 @@ function bwMatches(current, preset) {
   if (String(preset) === "off") return !limited
   if (!limited) return false
   return now.replace(/i$/, "").toUpperCase() === String(preset).toUpperCase()
+}
+
+// ---- Hero: which way the bytes are going -----------------------------------
+
+// Whether an rclone fs string names a remote ("gdrive:docs", "box{ab12}:")
+// rather than a local path ("/home/u/x", "~/x", "."). rclone's own rule: a
+// remote is anything with a colon before the first slash. Empty is unknown,
+// which is NOT local — a transfer that reports no fs at all must not be read
+// as a download.
+function isRemoteFs(fs) {
+  var text = String(fs || "")
+  if (text === "") return false
+  var first = text.charAt(0)
+  if (first === "/" || first === "~" || first === ".") return false
+  var colon = text.indexOf(":")
+  if (colon <= 0) return false
+  var slash = text.indexOf("/")
+  return slash < 0 || colon < slash
+}
+
+// "up", "down", "both" or "" — where the in-flight bytes are heading, read
+// off each transfer's srcFs/dstFs. Local→remote is up, remote→local down, and
+// remote→remote counts as both. A row that names neither side (a mount's own
+// write-back reports none) says nothing rather than guessing.
+function flowDirection(transferring) {
+  var rows = Array.isArray(transferring) ? transferring : []
+  var up = false
+  var down = false
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i] || {}
+    if (isRemoteFs(row.dstFs)) up = true
+    if (isRemoteFs(row.srcFs)) down = true
+  }
+  if (up && down) return "both"
+  if (up) return "up"
+  if (down) return "down"
+  return ""
+}
+
+// ---- Quota rings -------------------------------------------------------------
+
+// How full a remote is, 0..1, or -1 when the probe never said. -1 rather than
+// 0 so an unknown quota draws no ring at all: an empty-looking ring on a
+// remote whose usage is simply unknown reads as "empty", which is a claim.
+function quotaFraction(probe) {
+  if (!probe || probe.online === false || probe.quotaKnown !== true) return -1
+  var total = Number(probe.totalBytes || 0)
+  if (!isFinite(total) || total <= 0) return -1
+  var used = Number(probe.usedBytes || 0)
+  if (!isFinite(used) || used < 0) used = 0
+  return Math.max(0, Math.min(1, used / total))
+}
+
+// "ok" | "warn" | "full" | "" — how heavy the ring is drawn. It steps up at 80%
+// and 95%: most providers start nagging around 80 and refuse writes at 100, so the
+// ring changes before the provider does.
+function quotaLevel(fraction) {
+  var value = Number(fraction)
+  if (!isFinite(value) || value < 0) return ""
+  if (value >= 0.95) return "full"
+  if (value >= 0.8) return "warn"
+  return "ok"
+}
+
+// ---- Throughput trace --------------------------------------------------------
+
+// The last `max` samples with `rate` appended — a NEW array, never a mutation,
+// so a QML binding on the list actually sees the change. Zero is a real sample:
+// an idle stretch is a flat line, not a gap.
+function rateHistoryPush(history, rate, max) {
+  var list = Array.isArray(history) ? history.slice() : []
+  var value = Number(rate || 0)
+  list.push(isFinite(value) && value > 0 ? value : 0)
+  var cap = Math.max(1, Math.floor(Number(max)) || 1)
+  while (list.length > cap) list.shift()
+  return list
+}
+
+// What the top of the trace means: the cap when one is set (so a trace that
+// touches the top says "saturating your own limit", the same reading as the
+// meter), else the busiest sample on screen. Never zero, so the division
+// downstream is safe.
+function rateTraceScale(history, limitBytes) {
+  var limit = Number(limitBytes || 0)
+  if (isFinite(limit) && limit > 0) return limit
+  var top = 0
+  var list = Array.isArray(history) ? history : []
+  for (var i = 0; i < list.length; i++) {
+    var value = Number(list[i] || 0)
+    if (isFinite(value) && value > top) top = value
+  }
+  return top > 0 ? top : 1
 }
 
 // One line describing what the SELECTED mode will do, always shown.
@@ -662,6 +802,11 @@ if (typeof module !== "undefined") {
     stepLabel: stepLabel, mountedSubtitle: mountedSubtitle, rowActions: rowActions,
     syncConfirmMessage: syncConfirmMessage, unmountAllMessage: unmountAllMessage,
     removeRemoteMessage: removeRemoteMessage,
-    bwMatches: bwMatches, bwPresets: bwPresets
+    bwMatches: bwMatches, bwPresets: bwPresets,
+    liveRate: liveRate, bwLimitBytes: bwLimitBytes,
+    bwMeterFraction: bwMeterFraction, bwMeterText: bwMeterText,
+    isRemoteFs: isRemoteFs, flowDirection: flowDirection,
+    quotaFraction: quotaFraction, quotaLevel: quotaLevel,
+    rateHistoryPush: rateHistoryPush, rateTraceScale: rateTraceScale
   }
 }

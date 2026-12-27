@@ -116,8 +116,8 @@ function eq(actual, expected, label) {
   eq(M.statusText({ ...base, installed: true, daemonInstalled: true, rcRunning: true }),
      "Idle", "up with nothing to do")
   eq(M.statusText({ ...base, installed: true, daemonInstalled: true, rcRunning: true,
-                    transferring: [{}, {}], stats: { speed: 1000000 } }),
-     "2 transfers · 1 MB/s", "active transfers with speed")
+                    transferring: [{ speed: 600000 }, { speed: 400000 }], stats: { speed: 12 } }),
+     "2 transfers · 1 MB/s", "active transfers report the LIVE rate, not the lifetime average")
   eq(M.statusText({ ...base, installed: true, daemonInstalled: true, rcRunning: true,
                     transferring: [{}], stats: {} }),
      "1 transfer", "singular, no speed yet")
@@ -245,6 +245,32 @@ function eq(actual, expected, label) {
   eq(M.bwMatches("5Mi", "off"), false, "a live limit is not off")
   eq(M.bwMatches("5Mi", "5M"), true, "binary suffix still matches its preset")
   eq(M.bwMatches("10Mi", "10M"), true, "10M matches")
+}
+
+// ---- bandwidth meter -------------------------------------------------------
+// `stats.speed` is a daemon-lifetime average, so the meter must read the
+// in-flight rows instead. The cap comes back from rclone in binary units.
+{
+  const busy = { transferring: [{ speed: 1000 }, { speed: 2500 }, { speed: null }] }
+  eq(M.liveRate(busy), 3500, "live rate sums in-flight speeds")
+  eq(M.liveRate({ transferring: [] }), 0, "no transfers is zero")
+  eq(M.liveRate({}), 0, "missing rows is zero")
+  eq(M.bwLimitBytes("off"), 0, "off is no cap")
+  eq(M.bwLimitBytes(""), 0, "empty is no cap")
+  eq(M.bwLimitBytes("5Mi"), 5 * 1024 * 1024, "rclone's binary echo parses")
+  eq(M.bwLimitBytes("5M"), 5 * 1024 * 1024, "preset form parses the same")
+  eq(M.bwLimitBytes("512k"), 512 * 1024, "kilo")
+  eq(M.bwLimitBytes("1.5G"), 1.5 * 1024 ** 3, "fractional giga")
+  eq(M.bwLimitBytes("10M:1M"), 10 * 1024 * 1024, "up:down pair meters the larger side")
+  eq(M.bwLimitBytes("nonsense"), 0, "garbage is no cap, not NaN")
+  eq(M.bwMeterFraction(0, 0, 0), 0, "idle is empty")
+  eq(M.bwMeterFraction(2.5 * 1024 * 1024, 5 * 1024 * 1024, 0), 0.5, "half the cap")
+  eq(M.bwMeterFraction(9e9, 5 * 1024 * 1024, 0), 1, "clamped at the cap")
+  eq(M.bwMeterFraction(500, 0, 1000), 0.5, "no cap scales to session peak")
+  eq(M.bwMeterFraction(500, 0, 0), 1, "first sample with no peak yet is full, not NaN")
+  eq(M.bwMeterText(0, 0), "idle", "idle text")
+  eq(M.bwMeterText(2000000, 0), "2 MB/s in use", "uncapped text")
+  eq(M.bwMeterText(2000000, 5 * 1024 * 1024), "2 MB/s of 5.24 MB/s cap", "capped text")
   eq(M.bwMatches("10Mi", "1M"), false, "10M must NOT also light up 1M")
   eq(M.bwMatches("1Mi", "10M"), false, "1M must not light up 10M")
   eq(M.bwMatches("off", "5M"), false, "off matches no rate preset")
@@ -536,6 +562,79 @@ function eq(actual, expected, label) {
   // the badge, so names differing only past that share one.
   eq(M.monogramFor("azureblob", ["azureblob", "azurefiles"]), "AZUR", "capped at four letters")
   eq(M.monogramFor("azurefiles", ["azureblob", "azurefiles"]), "AZUR", "so this pair collides, by design")
+}
+
+// ---- flow direction (the hero's packets) -----------------------------------
+// Read off srcFs/dstFs. A remote is "anything with a colon before the first
+// slash", which is rclone's own rule, and a row that names neither side must
+// say nothing — a mount's write-back reports no fs, and drawing it as a
+// download would be a lie.
+{
+  eq(M.isRemoteFs("gdrive:docs"), true, "remote with a path is remote")
+  eq(M.isRemoteFs("box{ab12}:"), true, "hashed connection string is remote")
+  eq(M.isRemoteFs("gdrive,skip_gdocs=true:"), true, "connection string with options is remote")
+  eq(M.isRemoteFs("/home/u/Documents"), false, "absolute path is local")
+  eq(M.isRemoteFs("~/x"), false, "tilde path is local")
+  eq(M.isRemoteFs("./x"), false, "relative path is local")
+  eq(M.isRemoteFs("/home/u/odd:name"), false, "a colon after the first slash is a filename")
+  eq(M.isRemoteFs(""), false, "empty is not a remote")
+  eq(M.isRemoteFs(":memory:"), false, "a leading colon is a backend spec, not a named remote here")
+
+  eq(M.flowDirection([{ srcFs: "/home/u/x", dstFs: "gdrive:x" }]), "up", "local to remote is an upload")
+  eq(M.flowDirection([{ srcFs: "zoho:demo", dstFs: "/home/u/out" }]), "down", "remote to local is a download")
+  eq(M.flowDirection([{ srcFs: "box:a", dstFs: "gdrive:b" }]), "both", "remote to remote is both")
+  eq(M.flowDirection([{ srcFs: "/a", dstFs: "gdrive:" }, { srcFs: "zoho:", dstFs: "/b" }]), "both",
+     "an upload and a download at once is both")
+  eq(M.flowDirection([{ srcFs: "", dstFs: "" }]), "", "a row naming neither side says nothing")
+  eq(M.flowDirection([{ name: "file.bin" }]), "", "a row with no fs fields says nothing")
+  eq(M.flowDirection([]), "", "nothing in flight says nothing")
+  eq(M.flowDirection(null), "", "a missing list is tolerated")
+}
+
+// ---- quota rings -----------------------------------------------------------
+// -1 means "draw nothing": an empty ring on a remote whose quota is simply
+// unknown would read as empty, which is a claim the probe never made.
+{
+  const probe = { online: true, quotaKnown: true, usedBytes: 250, totalBytes: 1000 }
+  eq(M.quotaFraction(probe), 0.25, "used over total")
+  eq(M.quotaFraction({ online: true, quotaKnown: true, usedBytes: 5000, totalBytes: 1000 }), 1,
+     "over quota clamps to full")
+  eq(M.quotaFraction({ online: true, quotaKnown: false, usedBytes: 5, totalBytes: 0 }), -1,
+     "an unknown quota draws nothing")
+  eq(M.quotaFraction({ online: false, errorKind: "network" }), -1, "an unreachable remote draws nothing")
+  eq(M.quotaFraction(null), -1, "no probe yet draws nothing")
+  eq(M.quotaFraction({ online: true, quotaKnown: true, usedBytes: -3, totalBytes: 10 }), 0,
+     "a negative used count is treated as empty, not as an error")
+
+  eq(M.quotaLevel(0.25), "ok", "a quarter full is fine")
+  eq(M.quotaLevel(0.79), "ok", "just under 80 is still fine")
+  eq(M.quotaLevel(0.8), "warn", "80 turns amber")
+  eq(M.quotaLevel(0.949), "warn", "just under 95 is still amber")
+  eq(M.quotaLevel(0.95), "full", "95 turns red")
+  eq(M.quotaLevel(1), "full", "full is red")
+  eq(M.quotaLevel(-1), "", "unknown has no band")
+  eq(M.quotaLevel("nope"), "", "garbage has no band")
+}
+
+// ---- throughput trace ------------------------------------------------------
+// A new array every push, or the QML binding never notices; zero is a real
+// sample so an idle stretch is a flat line rather than a gap in time.
+{
+  const first = M.rateHistoryPush([], 100, 3)
+  eq(first, [100], "first sample")
+  const second = M.rateHistoryPush(first, 0, 3)
+  eq(second, [100, 0], "zero is kept as a sample")
+  eq(first, [100], "the previous array is not mutated")
+  eq(M.rateHistoryPush([1, 2, 3], 4, 3), [2, 3, 4], "the oldest sample falls off at the cap")
+  eq(M.rateHistoryPush([1, 2, 3], -5, 3), [2, 3, 0], "a negative rate is recorded as idle")
+  eq(M.rateHistoryPush([1, 2, 3], "nope", 3), [2, 3, 0], "garbage is recorded as idle")
+  eq(M.rateHistoryPush(null, 7, 3), [7], "a missing history starts fresh")
+  eq(M.rateHistoryPush([1, 2, 3], 4, 0), [4], "a cap below one still keeps the newest sample")
+
+  eq(M.rateTraceScale([10, 50, 20], 0), 50, "no cap: the busiest sample on screen is the top")
+  eq(M.rateTraceScale([10, 50, 20], 1048576), 1048576, "a cap is the top, so touching it means saturated")
+  eq(M.rateTraceScale([], 0), 1, "an empty trace never divides by zero")
+  eq(M.rateTraceScale([0, 0, 0], 0), 1, "an all-idle trace never divides by zero")
 }
 
 console.log(failures === 0

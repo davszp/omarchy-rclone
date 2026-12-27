@@ -47,6 +47,13 @@ Item {
     // that timing observable — it is otherwise only visible as a flicker.
     function statusLine(): string { return ipc.service.statusLine }
 
+    // What the in-use meter is showing: live rate, cap, session peak.
+    function bandwidth(): string {
+      var s = ipc.service
+      return Model.bwMeterText(s.liveRate, Model.bwLimitBytes(s.bwLimit))
+        + " · cap " + s.bwLimit + " · peak " + (Model.formatSpeed(s.peakRate) || "0 B/s")
+    }
+
     // Every input to the panel's action buttons, in ONE call. A control that blinks
     // is a binding flipping, and with each IPC round trip costing ~250ms you cannot
     // sample four properties separately fast enough to see which one it was.
@@ -76,6 +83,13 @@ Item {
       ipc.service.openMount(mount)
       ipc.panel.close()
       return String(mount.mountPoint)
+    }
+
+    // The gear's "Two columns" switch: 1 stacks the panel, 2 splits it.
+    function columns(count: int): string {
+      if (count !== 1 && count !== 2) return "1 or 2"
+      ipc.panel.persistSettings({ panelColumns: count })
+      return String(ipc.panel.panelColumns)
     }
 
     // What the RECENT header's broom does.

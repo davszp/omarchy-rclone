@@ -43,7 +43,10 @@ itself. Your files in the cloud are not touched.
 ## What it does
 
 - **Mount a drive** with a switch, and have it come back after a reboot.
-- **See what's transferring**, with speed and progress, and stop a job.
+- **See what's transferring**, with a speed graph and progress, and stop a job. The
+  cloud at the top shows which way the bytes are going.
+- **See how full each drive is**, as a ring around its icon that gets heavier from
+  80% and again from 95%.
 - **Add a provider in the panel** — Drive, OneDrive, Dropbox, Box, pCloud,
   Jottacloud, Yandex, Zoho, plus S3, B2, SFTP, WebDAV and FTP. Anything else
   falls back to `rclone config` in a terminal.
@@ -75,12 +78,23 @@ Up/down between remotes, left/right across a row's actions, Enter to run one.
 Actions are matched by name rather than position, so a row that gains a button
 doesn't shift what Enter does.
 
-`r` refreshes, `c` checks each remote is reachable, `a` opens the Drive wizard.
+`r` refreshes, `c` checks each remote is reachable, `a` opens the Drive wizard,
+`s` the panel's settings.
 
 ## Settings
 
-Two, in the bar's plugin settings: how often to poll when idle (30s) and while
-something is transferring (2s).
+The gear in the panel (or `s`) switches the layout and the animations. All four can
+also be set with `omarchy bar set io.github.davidszp.omarchy-rclone <key> <value>`:
+
+| key | default | what it does |
+|---|---|---|
+| `refreshIntervalSec` | 30 | how often to poll when idle |
+| `activeIntervalSec` | 2 | how often to poll while something is transferring |
+| `panelColumns` | 1 | `2` puts the remotes beside the live activity |
+| `sizzle` | true | the animations; they only ever run while the panel is open |
+
+Installed before 0.2.1? Run `./setup-daemon.sh` in the plugin's folder once to get
+the quieter daemon log. It takes effect the next time the daemon starts.
 
 ## Development
 
@@ -120,6 +134,12 @@ traps found on the way.
 - **Encrypted remotes (`crypt`)** — wraps an existing remote, so it needs a
   different form than "pick a provider and sign in".
 - **Notifications** — a mount that fails at login is only visible if you look.
+
+## Credits
+
+The cloud header, speed graph, bandwidth meter, storage rings and two-column layout
+are by [nixfred](https://github.com/nixfred), as is the recovery of a drive whose
+daemon died.
 
 ## License
 

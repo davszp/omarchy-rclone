@@ -68,7 +68,9 @@ EnvironmentFile=%h/.config/rclone/rcd.env
 # So rclone creates the rc socket 0600 rather than 0755. Belt and braces: the
 # runtime directory above it is already 0700.
 UMask=0077
-ExecStart=/usr/bin/rclone rcd --log-level INFO
+# NOTICE: at INFO a mount logs a cache-cleaning line every minute, for ever.
+ExecStart=/usr/bin/rclone rcd --log-level NOTICE
+# rclone exits 143 when asked to stop; that is not a crash.
 SuccessExitStatus=143
 Restart=on-failure
 RestartSec=5

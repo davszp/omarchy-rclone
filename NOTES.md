@@ -35,10 +35,52 @@ they change for their own reasons:
 | `rcclient.py` | the ONLY thing that talks to the rc API (see *Credentials*) |
 | `AddRemoteSection.qml` | "Add a remote", the provider grid, and the extra question some backends need first |
 | `BackendForm.qml` | the generated form for backends with no interactive setup |
+| `SkyField.qml` | the hero: rings, direction packets and mount pips around the cloud |
+| `RateTrace.qml` | the throughput trace under the title, fed by `Service.rateHistory` |
+| `QuotaHalo.qml` | a remote's `ProviderIcon` inside its storage ring |
 
 QML shells out to a Python helper rather than speaking HTTP itself: that is the
 grain of every first-party Omarchy plugin, and there is no `XMLHttpRequest` in the
 Omarchy shell at all.
+
+### The hero, the rings and the columns
+
+Three rules, each the result of a measured failure on another panel of this shell:
+
+**`Canvas.requestPaint()` is for data changes, never for animation.** A Canvas
+repainted from a per-frame value re-rasterises on every frame; inside a list row
+that is every row, sixty times a second, on a threaded render target, and the
+texture swaps show as flicker on the icons. A hero built that way cost a third of
+a core. So every moving part in `SkyField`, `RateTrace` and `QuotaHalo` is a
+scene-graph property — `scale`, `opacity`, `x`/`y`, `rotation` — that the
+compositor interpolates for free, and the Canvases (the glows, the ring, the
+trace) repaint only when their data does. `RateTrace` repaints once per poll,
+which is the slowest thing on screen.
+
+**Every animation is gated twice:** on `Panel.sizzle` (the `"sizzle"` setting)
+AND on `Panel.opened`, folded into `Panel.animating`. A closed panel spends
+nothing however many remotes it has, and the whole thing switches off in one line
+of shell.json. Read the switch with `setting("sizzle", true) !== false`, not
+`setting("sizzle", true)` — a JSON `false` is falsy but so is a missing key's
+`undefined`, and only one of those means "off".
+
+**Size grid columns from the width the panel GAVE, not the width asked for.**
+`KeyboardPanel.contentWidth` is the request; the Flickable inside is narrower,
+because the card keeps padding of its own. A column sized to the request
+overhangs the right edge and is silently clipped — no error, just the mount
+switches missing their right half. `content.cellWidth` derives from
+`content.width` for that reason. `panelColumns` is `1` or `2`; at one column the
+Grid stacks the two `Column`s and the order is activity first, remotes second. One is the default.
+
+The forms (`ProviderFlow`, `BackendForm`, `SetupWizard`) were laid out for one
+column and replace the whole view, so `contentWidth` narrows to the one-column
+width while `Panel.formView` is true. That is a mode change, not the jitter the
+status-area design (see the REMOTES header) exists to avoid.
+
+Glyphs in the hero were resolved by NAME with `test/glyph-coverage.py --find
+cloud`, never typed from memory: the Material Design block is dense enough that a
+wrong codepoint is almost always still *a* glyph, so a presence check passes while
+the panel draws the wrong picture.
 
 **The daemon** is `~/.config/systemd/user/rclone-rcd.service`, with its address and
 credentials in `~/.config/rclone/rcd.env` (0600). rclone maps every `--rc-*` flag to
@@ -282,7 +324,8 @@ separately fast enough to catch which one flipped. For anything shorter than tha
 put a temporary `console.log` on the `Changed` signal and read journald at
 `-o short-precise` — that is how this one was finally pinned down.
 
-**17. Emphasis is weight, never colour.** `PanelTheme.urgent` resolves to
+**17. Emphasis is weight, never colour.** The storage ring follows it too: a
+fuller drive gets a thicker ring, not a red one. `PanelTheme.urgent` resolves to
 `foreground` on purpose: the theme's real urgent colour is red in dark themes and
 plain foreground in light ones, so the same warning shouted at half the users and
 whispered to the rest. An urgent line sits at full foreground where its neighbours

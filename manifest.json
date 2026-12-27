@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.davidszp.omarchy-rclone",
   "name": "rclone",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "david",
   "license": "MIT",
-  "description": "rclone activity, remote status, and setup shortcuts in the Omarchy bar.",
+  "description": "Mount, transfer and set up your cloud drives from the Omarchy bar, with live speed and storage at a glance.",
   "kinds": [
     "bar-widget"
   ],
@@ -20,7 +20,9 @@
     "defaultSection": "right",
     "defaults": {
       "refreshIntervalSec": 30,
-      "activeIntervalSec": 2
+      "activeIntervalSec": 2,
+      "panelColumns": 1,
+      "sizzle": true
     },
     "schema": [
       {
@@ -40,6 +42,23 @@
         "max": 60,
         "step": 1,
         "defaultValue": 2
+      },
+      {
+        "key": "panelColumns",
+        "type": "integer",
+        "label": "Panel columns",
+        "min": 1,
+        "max": 2,
+        "step": 1,
+        "defaultValue": 1,
+        "description": "One stacks everything. Two puts your remotes beside the live activity, for when you have more drives than fit."
+      },
+      {
+        "key": "sizzle",
+        "type": "boolean",
+        "label": "Motion",
+        "defaultValue": true,
+        "description": "Animates the cloud, the storage rings and the bar icon. Off keeps every read-out and spends nothing on animation."
       }
     ]
   }

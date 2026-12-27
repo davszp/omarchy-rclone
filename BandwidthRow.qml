@@ -19,6 +19,11 @@ Column {
   readonly property string current: service ? String(service.bwLimit) : "off"
   readonly property bool limited: current !== "off" && current !== ""
 
+  // In-use meter. Scaled to the cap when one is set, else to the session peak.
+  readonly property real liveRate: service ? Number(service.liveRate) : 0
+  readonly property real limitBytes: Model.bwLimitBytes(current)
+  readonly property real meterFraction: Model.bwMeterFraction(liveRate, limitBytes, service ? service.peakRate : 0)
+
   // Shared with the panel's keyboard navigation — one list, one order.
   readonly property var presets: Model.bwPresets
   // Which preset the keyboard cursor is on, or -1 when it is elsewhere.
@@ -69,6 +74,41 @@ Column {
         Layout.alignment: Qt.AlignVCenter
         onClicked: if (root.service) root.service.setBwLimit(modelData.rate)
       }
+    }
+  }
+
+  // Live throughput. Always mounted so the row keeps its height; reads "idle"
+  // with an empty bar between transfers rather than appearing and shoving the
+  // sections below it down when one starts.
+  Column {
+    width: parent.width
+    spacing: Style.space(4)
+
+    Rectangle {
+      width: parent.width
+      height: Style.space(3)
+      radius: height / 2
+      color: Qt.rgba(root.ui ? root.ui.foreground.r : 0,
+                     root.ui ? root.ui.foreground.g : 0,
+                     root.ui ? root.ui.foreground.b : 0, 0.18)
+
+      Rectangle {
+        width: parent.width * root.meterFraction
+        height: parent.height
+        radius: parent.radius
+        color: root.ui ? root.ui.foreground : Color.foreground
+
+        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
+      }
+    }
+
+    Text {
+      width: parent.width
+      text: Model.bwMeterText(root.liveRate, root.limitBytes)
+      color: root.ui ? root.ui.dim : Color.foreground
+      font.family: root.ui ? root.ui.fontFamily : Style.font.family
+      font.pixelSize: Style.font.caption
+      elide: Text.ElideRight
     }
   }
 }
