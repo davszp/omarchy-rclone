@@ -8,7 +8,7 @@ Dropbox and Zoho accounts on Omarchy 4.0 / rclone 1.75; the automated tests pass
 1.76. If you use OneDrive for Business or SharePoint, rclone says you need 1.76 or
 newer before April 1, 2027.
 
-<img src="preview.png" alt="The rclone panel mid-transfer: a copy job with progress, four files in flight with per-file speed and ETA, a bandwidth cap, and mounted drives with their storage" width="420">
+<img src="preview.png" alt="The rclone panel mid-transfer: a cloud and speed graph on top, then the bandwidth cap, a copy job, two files with speed and time left, and two drives with storage rings" width="440">
 
 ## Install
 
