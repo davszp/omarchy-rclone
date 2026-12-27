@@ -240,6 +240,12 @@ eq "$(printf '{"parameters":{}}' | "$PLUGIN_DIR/rclone-config" start retryme sft
    "True" "a remote that really exists is still protected"
 rclone config delete retryme >/dev/null 2>&1
 
+echo "  -- cancelling a setup"
+rclone config create halfmade local >/dev/null 2>&1
+"$PLUGIN_DIR/rclone-config" abort halfmade >/dev/null 2>&1
+eq "$(sections)" "" "abort removes the half-made remote"
+eq "$(grep -c 'oauthstop' "$WORK/rcd.log")" "0" "and logs no error when no sign-in was running"
+
 echo "  -- setup never overwrites an existing remote"
 # `config create` REPLACES a remote of the same name, discarding its token
 # without asking. The Drive wizard pre-fills a name, so connecting a second

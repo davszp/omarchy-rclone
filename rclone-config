@@ -326,9 +326,12 @@ def main(argv):
         # An abandoned flow can also leave rclone's OAuth callback server
         # listening on :53682, which then refuses the next flow's handshake.
         # rclone's own docs point at oauthstop to recover from an interrupted
-        # flow without restarting the daemon. It errors when nothing is running,
-        # which is the normal case and is ignored.
-        rcclient.call("config/oauthstop", {})
+        # flow without restarting the daemon. Ask first: stopping when nothing is
+        # running, the normal case, puts an error in the daemon's log. If the
+        # question itself fails, stop anyway.
+        status, error = rcclient.call("config/oauthstatus", {})
+        if error or (status or {}).get("status") == "running":
+            rcclient.call("config/oauthstop", {})
         # A flow abandoned midway leaves a partial remote behind; drop it rather
         # than leaving something half-made in the user's config.
         rcclient.call("config/delete", {"name": name})
